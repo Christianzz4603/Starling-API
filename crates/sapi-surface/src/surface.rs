@@ -19,6 +19,8 @@ pub struct Item {
     pub side: Option<String>,
     /// For hooks only: `listen`, `cancel`, `collect` or `replace`.
     pub contract: Option<String>,
+    /// For methods, handle items and functions: the Rust signature the export records.
+    pub signature: Option<String>,
 }
 
 /// Why an export could not be read.
@@ -92,7 +94,8 @@ impl Surface {
                     let kind = kind_of(id);
                     let text = |key: &str| map.get(key).and_then(Value::as_str).map(str::to_owned);
                     let (side, contract) = if kind == "hook" { (text("side"), text("contract")) } else { (None, None) };
-                    self.items.insert(id.clone(), Item { id: id.clone(), hash: hash.clone(), kind, side, contract });
+                    let signature = text("signature");
+                    self.items.insert(id.clone(), Item { id: id.clone(), hash: hash.clone(), kind, side, contract, signature });
                 }
                 map.values().for_each(|v| self.walk(v));
             }
@@ -169,6 +172,13 @@ mod tests {
         let item = Surface::from_json(text).unwrap().get("hook:a").cloned().unwrap();
         assert_eq!(item.side.as_deref(), Some("server"));
         assert_eq!(item.contract.as_deref(), Some("cancel"));
+    }
+
+    #[test]
+    fn signatures_are_kept() {
+        let text = r#"{"handles":[{"id":"handle:A::new","hash":"1","signature":"fn new() -> Self"}]}"#;
+        let item = Surface::from_json(text).unwrap().get("handle:A::new").cloned().unwrap();
+        assert_eq!(item.signature.as_deref(), Some("fn new() -> Self"));
     }
 
     #[test]
