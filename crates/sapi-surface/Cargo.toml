@@ -1,0 +1,15 @@
+[package]
+name = "sapi-surface"
+description = "Reads the API surface export (`surface.json`) of a game build and compares two builds, so SAPI's coverage is computed rather than written by hand."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+serde_json = "1"
+
+[lints]
+workspace = true
