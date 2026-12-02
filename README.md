@@ -5,10 +5,62 @@
 [Starling](https://github.com/starling-client/starling) v0.9.0 first and [Sunrise](https://github.com/sunrise-org/sunrise)
 next. It is unofficial and not affiliated with Mojang, Microsoft, Starling or Sunrise.
 
-Status: research and design. There is no released code yet.
+## Status
+
+Early code. What exists and is tested:
+
+- `sapi-events`: event buses with priorities and cancellation; dispatch takes no lock and allocates nothing.
+- `sapi-runtime` and the two adapters (`adapters/starling`, `adapters/sunrise`): `mod_entry!` writes a mod's one
+  `impl Hooks` for exactly the hooks the mod lists and forwards them to SAPI events.
+- 7 lifecycle hooks written by hand and **167 more hooks generated** from `spec/portable-hooks.json`, the hooks both games
+  export identically with plain-value arguments. See [docs/portable-hooks.md](docs/portable-hooks.md) for the list and for
+  why the rest are not covered yet.
+- `sapi-surface`: reads the games' API exports and computes the coverage numbers and the spec.
+
+Not there yet: hooks that pass game types (blocks, items, entities), hooks that collect or replace values, world and
+host access, registries, commands, rendering and networking. They are tracked in the coverage docs, not claimed.
+
+## Using it
+
+```rust
+use sapi_starling::events::{lifecycle::LifecycleBuilder, Options};
+
+fn init(sapi: &mut LifecycleBuilder) {
+    sapi.on_client_tick_start(Options::default(), |_| { /* every client tick */ });
+    sapi.hooks.on_animal_tame(Options::default(), |e| {
+        if e.input.kind == "minecraft:wolf" { e.cancelled = true; }
+    });
+}
+
+sapi_starling::mod_entry!(init, hooks: [client_tick_pre, animal_tame]);
+```
+
+The `hooks: [...]` list is opt-in because the game decides what a mod hears when the mod is built. Registering a listener
+for a hook that is not listed is refused at load, with the hook's name. A long list needs `#![recursion_limit = "..."]`,
+and a crate with `missing_docs` needs `#![allow(missing_docs)]` because the game's attribute adds an undocumented function.
+
+## Building and testing
+
+```text
+cargo test                                  # the backend-neutral crates
+cd adapters/starling && cargo test          # against the real Starling v0.9.0 SDK (fetched by git tag)
+cd adapters/sunrise  && cargo test          # against the pinned Sunrise revision
+```
+
+The adapters are outside the main workspace so a normal `cargo test` does not fetch the game SDKs.
+
+The generated code is not committed. `build.rs` in each crate writes it from `spec/portable-hooks.json`. To regenerate the
+spec and `docs/portable-hooks.md` from two API exports:
+
+```text
+cargo run -p sapi-surface -- gen-spec STARLING.json SUNRISE.json . "Starling 0.9.0" "Sunrise"
+```
 
 | Document | What it is |
 | --- | --- |
+| [docs/portable-hooks.md](docs/portable-hooks.md) | The generated hooks and why others are not offered yet |
+| [docs/coverage-starling-0.9.0.md](docs/coverage-starling-0.9.0.md) | Coverage of Starling v0.9.0 by domain |
+| [docs/starling-vs-sunrise.md](docs/starling-vs-sunrise.md) | How the two games' APIs compare |
 | [docs/phase1-feasibility.md](docs/phase1-feasibility.md) | What Starling v0.9.0 already exposes, by category |
 | [docs/world-map-feasibility.md](docs/world-map-feasibility.md) | What a world-map mod needs, checked against v0.9.0 |
 | [docs/architecture-draft.md](docs/architecture-draft.md) | Draft multi-backend design |
