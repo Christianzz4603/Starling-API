@@ -21,6 +21,9 @@ pub struct Item {
     pub contract: Option<String>,
     /// For methods, handle items and functions: the Rust signature the export records.
     pub signature: Option<String>,
+    /// For hooks only: the hook's arguments, in order, as `(name, Rust type)`. The type is the
+    /// text the export records, such as `u128` or `&'a str`.
+    pub arguments: Vec<(String, String)>,
 }
 
 /// Why an export could not be read.
@@ -51,6 +54,20 @@ fn kind_of(id: &str) -> String {
         Some((kind, _)) => kind.to_owned(),
         None => id.to_owned(),
     }
+}
+
+/// A hook's `arguments` list as `(name, type)` pairs; entries without both strings are skipped.
+fn arguments_of(map: &serde_json::Map<String, Value>) -> Vec<(String, String)> {
+    let Some(Value::Array(list)) = map.get("arguments") else {
+        return Vec::new();
+    };
+    list.iter()
+        .filter_map(|entry| {
+            let name = entry.get("name")?.as_str()?;
+            let ty = entry.get("type")?.as_str()?;
+            Some((name.to_owned(), ty.to_owned()))
+        })
+        .collect()
 }
 
 /// The items of one game build's export, by id.
@@ -95,7 +112,8 @@ impl Surface {
                     let text = |key: &str| map.get(key).and_then(Value::as_str).map(str::to_owned);
                     let (side, contract) = if kind == "hook" { (text("side"), text("contract")) } else { (None, None) };
                     let signature = text("signature");
-                    self.items.insert(id.clone(), Item { id: id.clone(), hash: hash.clone(), kind, side, contract, signature });
+                    let arguments = if kind == "hook" { arguments_of(map) } else { Vec::new() };
+                    self.items.insert(id.clone(), Item { id: id.clone(), hash: hash.clone(), kind, side, contract, signature, arguments });
                 }
                 map.values().for_each(|v| self.walk(v));
             }
@@ -179,6 +197,13 @@ mod tests {
         let text = r#"{"handles":[{"id":"handle:A::new","hash":"1","signature":"fn new() -> Self"}]}"#;
         let item = Surface::from_json(text).unwrap().get("handle:A::new").cloned().unwrap();
         assert_eq!(item.signature.as_deref(), Some("fn new() -> Self"));
+    }
+
+    #[test]
+    fn hooks_keep_their_arguments_in_order() {
+        let text = r#"{"hooks":[{"id":"hook:a","hash":"1","arguments":[{"name":"pos","type":"[i32; 3]"},{"name":"name","type":"&'a str"}]}]}"#;
+        let item = Surface::from_json(text).unwrap().get("hook:a").cloned().unwrap();
+        assert_eq!(item.arguments, [("pos".to_owned(), "[i32; 3]".to_owned()), ("name".to_owned(), "&'a str".to_owned())]);
     }
 
     #[test]

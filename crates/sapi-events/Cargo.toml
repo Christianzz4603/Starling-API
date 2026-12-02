@@ -11,5 +11,8 @@ publish.workspace = true
 [dependencies]
 sapi-core = { path = "../sapi-core" }
 
+[build-dependencies]
+sapi-surface = { path = "../sapi-surface" }
+
 [lints]
 workspace = true

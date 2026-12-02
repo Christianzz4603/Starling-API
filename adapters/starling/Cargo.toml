@@ -17,6 +17,9 @@ sapi-core = { path = "../../crates/sapi-core" }
 sapi-events = { path = "../../crates/sapi-events" }
 sapi-runtime = { path = "../../crates/sapi-runtime" }
 
+[build-dependencies]
+sapi-surface = { path = "../../crates/sapi-surface" }
+
 [dev-dependencies]
 # Pinned to the Starling release this adapter targets.
 horizon-mod-api = { git = "https://github.com/starling-client/starling", tag = "v0.9.0" }

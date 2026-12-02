@@ -12,5 +12,8 @@ publish.workspace = true
 sapi-core = { path = "../sapi-core" }
 sapi-events = { path = "../sapi-events" }
 
+[build-dependencies]
+sapi-surface = { path = "../sapi-surface" }
+
 [lints]
 workspace = true

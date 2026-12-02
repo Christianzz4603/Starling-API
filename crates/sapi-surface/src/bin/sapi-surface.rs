@@ -3,8 +3,11 @@
 //! ```text
 //! sapi-surface summary SURFACE.json
 //! sapi-surface compare A.json B.json [A_NAME B_NAME]
+//! sapi-surface gen-spec STARLING.json SUNRISE.json ROOT STARLING_NAME SUNRISE_NAME
 //! ```
 
+use sapi_surface::generate::{self, LIFECYCLE_HOOKS};
+use sapi_surface::portable::{portable_hooks, Spec};
 use sapi_surface::{compare, Surface};
 use std::process::ExitCode;
 
@@ -33,7 +36,22 @@ fn run(args: &[String]) -> Result<String, String> {
             let (a_name, b_name) = if args.len() == 5 { (args[3].as_str(), args[4].as_str()) } else { ("A", "B") };
             Ok(compare(&a, &b).to_markdown(a_name, b_name))
         }
-        _ => Err("usage: sapi-surface summary SURFACE.json | sapi-surface compare A.json B.json [A_NAME B_NAME]".to_owned()),
+        Some("gen-spec") if args.len() == 6 => {
+            let (a, b) = (load(&args[1])?, load(&args[2])?);
+            let (root, a_name, b_name) = (std::path::Path::new(&args[3]), args[4].as_str(), args[5].as_str());
+            let spec = Spec::new(a_name, b_name, portable_hooks(&a, &b, &LIFECYCLE_HOOKS));
+            let write = |path: &str, text: String| -> Result<(), String> {
+                let target = root.join(path);
+                if let Some(dir) = target.parent() {
+                    std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+                }
+                std::fs::write(&target, text).map_err(|e| format!("{}: {e}", target.display()))
+            };
+            write("spec/portable-hooks.json", spec.to_text())?;
+            write("docs/portable-hooks.md", generate::coverage_doc(&spec.portable(), a_name, b_name))?;
+            Ok(format!("{} portable hooks written ({:?})\n", spec.hooks.len(), spec.report))
+        }
+        _ => Err("usage: sapi-surface summary SURFACE.json | compare A.json B.json [A_NAME B_NAME] | gen-spec STARLING.json SUNRISE.json ROOT STARLING_NAME SUNRISE_NAME".to_owned()),
     }
 }
 

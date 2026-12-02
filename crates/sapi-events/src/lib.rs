@@ -25,6 +25,7 @@
 //! assert_eq!(log, ["hello"]);
 //! ```
 
+pub mod hooks;
 pub mod lifecycle;
 
 /// A kind of event. The type is a marker; [`Event::View`] is what listeners receive.

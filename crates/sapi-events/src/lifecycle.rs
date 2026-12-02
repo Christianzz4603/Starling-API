@@ -67,6 +67,7 @@ impl Event for PlayerLeft {
     type View<'a> = PlayerConnectionView<'a>;
 }
 
+use crate::hooks::{HookBuilder, Hooks};
 use crate::{EventBus, EventBusBuilder, Options};
 
 /// Collects the lifecycle listeners of a mod while it loads.
@@ -82,6 +83,8 @@ pub struct LifecycleBuilder {
     server_stopping: EventBusBuilder<ServerStopping>,
     player_joined: EventBusBuilder<PlayerJoined>,
     player_left: EventBusBuilder<PlayerLeft>,
+    /// Listeners for every other hook both games expose identically. See [`crate::hooks`].
+    pub hooks: HookBuilder,
 }
 
 impl LifecycleBuilder {
@@ -137,6 +140,7 @@ impl LifecycleBuilder {
             server_stopping: self.server_stopping.build(),
             player_joined: self.player_joined.build(),
             player_left: self.player_left.build(),
+            hooks: self.hooks.build(),
         }
     }
 }
@@ -157,6 +161,29 @@ pub struct Lifecycle {
     pub player_joined: EventBus<PlayerJoined>,
     /// Listeners for a player leaving.
     pub player_left: EventBus<PlayerLeft>,
+    /// Listeners for every other hook both games expose identically.
+    pub hooks: Hooks,
+}
+
+impl Lifecycle {
+    /// The game's hook names that have at least one listener, so an adapter can check that the mod
+    /// subscribed to each of them.
+    #[must_use]
+    pub fn listened(&self) -> Vec<&'static str> {
+        let mut names = Vec::new();
+        let fixed: [(&'static str, bool); 7] = [
+            ("client_tick_pre", !self.client_tick_start.is_empty()),
+            ("client_tick_post", !self.client_tick_end.is_empty()),
+            ("server_starting", !self.server_starting.is_empty()),
+            ("server_started", !self.server_started.is_empty()),
+            ("server_stopping", !self.server_stopping.is_empty()),
+            ("player_logged_in", !self.player_joined.is_empty()),
+            ("player_logged_out", !self.player_left.is_empty()),
+        ];
+        names.extend(fixed.iter().filter(|(_, listened)| *listened).map(|(name, _)| *name));
+        names.extend(self.hooks.listened());
+        names
+    }
 }
 
 #[cfg(test)]
@@ -188,5 +215,6 @@ mod tests {
         assert_eq!(joins.load(Ordering::Relaxed), 1);
         assert!(lifecycle.client_tick_end.is_empty());
         assert!(lifecycle.server_started.is_empty());
+        assert_eq!(lifecycle.listened(), ["client_tick_pre", "player_logged_in"]);
     }
 }

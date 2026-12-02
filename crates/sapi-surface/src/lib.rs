@@ -5,11 +5,13 @@
 //! same contract for an item exactly when the id and the hash are both equal. That is the whole
 //! basis of SAPI's coverage numbers: they are computed from the exports, never written by hand.
 //!
-//! This crate reads only the `id`, `hash`, `side` and `contract` fields. It carries no game code
-//! and no documentation text from the exports.
+//! This crate reads only the `id`, `hash`, `side`, `contract`, `signature` and `arguments` fields.
+//! It carries no game code and no documentation text from the exports.
 
 mod compare;
 mod domain;
+pub mod generate;
+pub mod portable;
 mod surface;
 
 pub use compare::{compare, Comparison, KindCounts};

@@ -4,6 +4,7 @@ use sapi_starling::events::lifecycle::LifecycleBuilder;
 use sapi_starling::events::Options;
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 
+const SUBSCRIBED: [&str; 4] = ["client_tick_pre", "server_starting", "player_logged_in", "player_logged_out"];
 static TICKS: AtomicUsize = AtomicUsize::new(0);
 static DEDICATED_STARTS: AtomicUsize = AtomicUsize::new(0);
 static LAST_JOIN_ID: AtomicU64 = AtomicU64::new(0);
@@ -32,9 +33,12 @@ fn hooks_reach_listeners_and_nothing_runs_before_install() {
     builder.on_player_left(Options::default(), |_| {
         LEAVES.fetch_add(1, Ordering::SeqCst);
     });
-    assert!(sapi_starling::install(builder));
+    assert!(sapi_starling::install(builder, &SUBSCRIBED).is_ok());
     // The buses are frozen after the first install; a second one is refused and changes nothing.
-    assert!(!sapi_starling::install(LifecycleBuilder::new()));
+    assert_eq!(
+        sapi_starling::install(LifecycleBuilder::new(), &[]),
+        Err(sapi_starling::InstallError::AlreadyInstalled)
+    );
 
     sapi_starling::client_tick_pre();
     sapi_starling::client_tick_pre();
