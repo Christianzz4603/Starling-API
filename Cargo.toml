@@ -1,6 +1,7 @@
 [workspace]
 resolver = "2"
-members = ["crates/sapi-surface"]
+members = ["crates/sapi-core", "crates/sapi-events", "crates/sapi-surface"]
+exclude = ["adapters/starling"]
 
 [workspace.package]
 version = "0.0.1"
@@ -11,7 +12,7 @@ rust-version = "1.85"
 publish = false
 
 [workspace.lints.rust]
-unsafe_code = "forbid"
+unsafe_code = "deny"
 missing_docs = "warn"
 
 [workspace.lints.clippy]

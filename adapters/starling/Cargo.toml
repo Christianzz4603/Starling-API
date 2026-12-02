@@ -1,0 +1,25 @@
+# The Starling backend adapter. It is kept out of the main workspace because its tests fetch the
+# Starling v0.9.0 SDK, which a normal `cargo test` of SAPI should not need.
+[workspace]
+
+[package]
+name = "sapi-starling"
+description = "SAPI backend adapter for Starling v0.9.0: connects the game's hooks to SAPI's events."
+version = "0.0.1"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/Christianzz4603/Starling-API"
+rust-version = "1.85"
+publish = false
+
+[dependencies]
+sapi-core = { path = "../../crates/sapi-core" }
+sapi-events = { path = "../../crates/sapi-events" }
+
+[dev-dependencies]
+# Pinned to the Starling release this adapter targets.
+horizon-mod-api = { git = "https://github.com/starling-client/starling", tag = "v0.9.0" }
+
+[lints.rust]
+unsafe_code = "deny"
+missing_docs = "warn"

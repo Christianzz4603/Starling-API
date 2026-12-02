@@ -1,0 +1,15 @@
+[package]
+name = "sapi-events"
+description = "Backend-neutral event buses for SAPI: priority-ordered listeners, cancellation, and dispatch that does not allocate."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+sapi-core = { path = "../sapi-core" }
+
+[lints]
+workspace = true
