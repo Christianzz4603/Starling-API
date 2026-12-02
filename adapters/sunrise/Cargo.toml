@@ -1,0 +1,26 @@
+# The Sunrise backend adapter. It is kept out of the main workspace because its tests fetch the
+# Sunrise SDK, which a normal `cargo test` of SAPI should not need.
+[workspace]
+
+[package]
+name = "sapi-sunrise"
+description = "SAPI backend adapter for Sunrise: connects the game's hooks to SAPI's events."
+version = "0.0.1"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/Christianzz4603/Starling-API"
+rust-version = "1.85"
+publish = false
+
+[dependencies]
+sapi-core = { path = "../../crates/sapi-core" }
+sapi-events = { path = "../../crates/sapi-events" }
+sapi-runtime = { path = "../../crates/sapi-runtime" }
+
+[dev-dependencies]
+# Pinned to the Sunrise revision this adapter targets.
+sunrise-mod-api = { git = "https://github.com/sunrise-org/sunrise", rev = "fba938df5801a4826731fb654080d0c632963496" }
+
+[lints.rust]
+unsafe_code = "deny"
+missing_docs = "warn"

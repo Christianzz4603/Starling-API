@@ -15,6 +15,7 @@ publish = false
 [dependencies]
 sapi-core = { path = "../../crates/sapi-core" }
 sapi-events = { path = "../../crates/sapi-events" }
+sapi-runtime = { path = "../../crates/sapi-runtime" }
 
 [dev-dependencies]
 # Pinned to the Starling release this adapter targets.

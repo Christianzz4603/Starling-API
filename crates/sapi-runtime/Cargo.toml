@@ -1,0 +1,16 @@
+[package]
+name = "sapi-runtime"
+description = "The backend-neutral half of a SAPI mod's entry point: the frozen lifecycle buses and the hook glue the adapters call."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+sapi-core = { path = "../sapi-core" }
+sapi-events = { path = "../sapi-events" }
+
+[lints]
+workspace = true
