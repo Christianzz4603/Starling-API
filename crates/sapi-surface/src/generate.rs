@@ -49,6 +49,31 @@ fn pascal(name: &str) -> String {
         .collect()
 }
 
+/// The type a generated file writes for an argument type: SAPI's own type for game types it carries.
+fn carried(ty: &str) -> String {
+    match ty {
+        "BlockPos" => "sapi_core::BlockPos".to_owned(),
+        "EntityRef" => "sapi_core::EntityId".to_owned(),
+        "PlayerRef" => "sapi_core::PlayerId".to_owned(),
+        "Hand" => "sapi_core::Hand".to_owned(),
+        other => other.to_owned(),
+    }
+}
+
+/// The expression, inside an adapter macro, that turns the game's value `event.<name>` of a carried
+/// type into SAPI's.
+fn convert(name: &str, ty: &str) -> Option<String> {
+    Some(match ty {
+        "BlockPos" => format!("$crate::core::BlockPos::new(event.{name}.x, event.{name}.y, event.{name}.z)"),
+        "EntityRef" => format!("$crate::core::EntityId(event.{name}.id())"),
+        "PlayerRef" => format!("$crate::core::PlayerId(event.{name}.uuid())"),
+        "Hand" => format!(
+            "match event.{name} {{ ::mod_api::Hand::Main => $crate::core::Hand::Main, ::mod_api::Hand::Off => $crate::core::Hand::Off }}"
+        ),
+        _ => return None,
+    })
+}
+
 fn inputs(hook: &PortableHook) -> impl Iterator<Item = &Arg> {
     hook.args.iter().filter(|a| !matches!(a, Arg::Output { .. }))
 }
@@ -87,7 +112,7 @@ pub fn events_module(portable: &Portable, note: &str) -> String {
             let _ = writeln!(s, "#[derive(Clone, Copy, Debug)]\npub struct {p}Input{g} {{");
             for arg in inputs(hook) {
                 let (name, ty) = match arg {
-                    Arg::Input { name, ty } => (name, ty.clone()),
+                    Arg::Input { name, ty } => (name, carried(ty)),
                     Arg::Text { name } => (name, "&'a str".to_owned()),
                     Arg::Output { .. } => continue,
                 };
@@ -153,7 +178,7 @@ pub fn runtime_module(portable: &Portable, note: &str) -> String {
         let mut params = Vec::new();
         for arg in &hook.args {
             params.push(match arg {
-                Arg::Input { name, ty } => format!("{name}: {ty}"),
+                Arg::Input { name, ty } => format!("{name}: {}", carried(ty)),
                 Arg::Text { name } => format!("{name}: &str"),
                 Arg::Output { name, ty } => format!("{name}: &mut {ty}"),
             });
@@ -202,6 +227,7 @@ fn method_for(hook: &PortableHook) -> String {
     let mut call = Vec::new();
     for arg in &hook.args {
         call.push(match arg {
+            Arg::Input { name, ty } if convert(name, ty).is_some() => convert(name, ty).unwrap_or_default(),
             Arg::Input { name, .. } | Arg::Text { name } => format!("event.{name}"),
             Arg::Output { name, .. } => format!("&mut *event.{name}"),
         });
