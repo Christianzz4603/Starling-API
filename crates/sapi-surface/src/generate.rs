@@ -56,6 +56,7 @@ fn carried(ty: &str) -> String {
         "EntityRef" => "sapi_core::EntityId".to_owned(),
         "PlayerRef" => "sapi_core::PlayerId".to_owned(),
         "Hand" => "sapi_core::Hand".to_owned(),
+        "LevelDimension" => "sapi_core::Dimension".to_owned(),
         other => other.to_owned(),
     }
 }
@@ -69,6 +70,9 @@ fn convert(name: &str, ty: &str) -> Option<String> {
         "PlayerRef" => format!("$crate::core::PlayerId(event.{name}.uuid())"),
         "Hand" => format!(
             "match event.{name} {{ ::mod_api::Hand::Main => $crate::core::Hand::Main, ::mod_api::Hand::Off => $crate::core::Hand::Off }}"
+        ),
+        "LevelDimension" => format!(
+            "match event.{name} {{ ::mod_api::LevelDimension::Overworld => $crate::core::Dimension::Overworld, ::mod_api::LevelDimension::Nether => $crate::core::Dimension::Nether, ::mod_api::LevelDimension::End => $crate::core::Dimension::End, ::mod_api::LevelDimension::Custom(key) => $crate::core::Dimension::Custom($crate::core::LevelKey::intern_display(&key)) }}"
         ),
         _ => return None,
     })
@@ -366,5 +370,28 @@ mod tests {
         assert!(text.contains("&mut *event.power"));
         assert!(text.contains("#[::mod_api::horizon_mod]"));
         assert!(adapter_macros(&sample(), SUNRISE, "note").contains("#[::mod_api::sunrise_mod]"));
+    }
+
+    #[test]
+    fn carried_game_types_use_sapi_types_and_are_converted() {
+        let hook = PortableHook {
+            name: "bell_ring".to_owned(),
+            side: "server".to_owned(),
+            kind: Kind::Cancel,
+            args: vec![
+                Arg::Input { name: "dimension".to_owned(), ty: "LevelDimension".to_owned() },
+                Arg::Input { name: "pos".to_owned(), ty: "BlockPos".to_owned() },
+            ],
+            host: "&dyn LevelHost".to_owned(),
+            event: "BellRingEvent".to_owned(),
+            event_lifetime: false,
+        };
+        let portable = Portable { report: Report::default(), hooks: vec![hook] };
+        assert!(events_module(&portable, "note").contains("pub dimension: sapi_core::Dimension,"));
+        assert!(runtime_module(&portable, "note").contains("pub fn bell_ring(dimension: sapi_core::Dimension, pos: sapi_core::BlockPos, cancelled: &mut bool)"));
+        let macros = adapter_macros(&portable, SUNRISE, "note");
+        assert!(macros.contains("::mod_api::LevelDimension::Custom(key) => $crate::core::Dimension::Custom($crate::core::LevelKey::intern_display(&key))"));
+        assert!(macros.contains("_: &dyn ::mod_api::LevelHost"));
+        assert!(macros.contains("$crate::core::BlockPos::new(event.pos.x, event.pos.y, event.pos.z)"));
     }
 }
