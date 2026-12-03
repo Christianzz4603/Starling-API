@@ -237,7 +237,9 @@ fn classify(arguments: &[(String, String)], kind: Kind) -> Option<Vec<Arg>> {
     for (name, ty) in arguments {
         if name == "cancelled" && ty == "bool" {
             cancelled = true;
-        } else if let Some(inner) = ty.strip_prefix("&'a mut ") {
+        } else if let Some(inner) = ty.strip_prefix("&'a mut") {
+            // The export writes `&'a mut[f64; 3]` for arrays, without the space.
+            let inner = inner.trim_start();
             if !is_value(inner) {
                 return None;
             }
@@ -382,6 +384,12 @@ mod tests {
         // A cancel hook with no `cancelled` argument is not understood, so it is left out.
         let no_flag = export("1", r#""contract":"cancel","arguments":[]"#, sig);
         assert_eq!(portable_hooks(&no_flag, &no_flag, &[]).report.game_types, 1);
+    }
+
+    #[test]
+    fn an_answer_array_written_without_a_space_is_understood() {
+        let args = [("target".to_owned(), "&'a mut[f64; 3]".to_owned())];
+        assert_eq!(classify(&args, Kind::Listen), Some(vec![Arg::Output { name: "target".to_owned(), ty: "[f64; 3]".to_owned() }]));
     }
 
     #[test]

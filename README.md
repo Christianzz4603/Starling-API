@@ -12,7 +12,7 @@ Early code. What exists and is tested:
 - `sapi-events`: event buses with priorities and cancellation; dispatch takes no lock and allocates nothing.
 - `sapi-runtime` and the two adapters (`adapters/starling`, `adapters/sunrise`): `mod_entry!` writes a mod's one
   `impl Hooks` for exactly the hooks the mod lists and forwards them to SAPI events.
-- 7 lifecycle hooks written by hand and **167 more hooks generated** from `spec/portable-hooks.json`, the hooks both games
+- 7 lifecycle hooks written by hand and **171 more hooks generated** from `spec/portable-hooks.json`, the hooks both games
   export identically with plain-value arguments. See [docs/portable-hooks.md](docs/portable-hooks.md) for the list and for
   why the rest are not covered yet.
 - `sapi-surface`: reads the games' API exports and computes the coverage numbers and the spec.
@@ -53,7 +53,7 @@ The generated code is not committed. `build.rs` in each crate writes it from `sp
 spec and `docs/portable-hooks.md` from two API exports:
 
 ```text
-cargo run -p sapi-surface -- gen-spec STARLING.json SUNRISE.json . "Starling 0.9.0" "Sunrise"
+cargo run -p sapi-surface -- gen-spec STARLING.json SUNRISE.json . "Starling v0.9.0" "Sunrise (fba938df)"
 ```
 
 | Document | What it is |
