@@ -92,9 +92,67 @@ impl fmt::Display for PlayerId {
     }
 }
 
+/// A block position: whole-number coordinates of one block.
+///
+/// Both games name the same three fields, so SAPI converts to and from the game's own type with
+/// no loss.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub struct BlockPos {
+    /// East-west coordinate.
+    pub x: i32,
+    /// Vertical coordinate.
+    pub y: i32,
+    /// North-south coordinate.
+    pub z: i32,
+}
+
+impl BlockPos {
+    /// A position from its coordinates.
+    #[must_use]
+    pub const fn new(x: i32, y: i32, z: i32) -> Self {
+        Self { x, y, z }
+    }
+
+    /// The position as `[x, y, z]`.
+    #[must_use]
+    pub const fn to_array(self) -> [i32; 3] {
+        [self.x, self.y, self.z]
+    }
+}
+
+/// An entity's id: the network id both games put in their hooks.
+///
+/// It names an entity while it is loaded in the world the hook fired in. The game's own handle also
+/// carries which open of the world it belongs to; SAPI drops that, so do not keep an id across a
+/// world change.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct EntityId(pub u32);
+
+/// Which hand an action used.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Hand {
+    /// The primary hand.
+    Main,
+    /// The secondary hand.
+    Off,
+}
+
+impl From<[i32; 3]> for BlockPos {
+    fn from([x, y, z]: [i32; 3]) -> Self {
+        Self { x, y, z }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn block_pos_converts_to_and_from_an_array() {
+        let pos = BlockPos::new(1, -2, 3);
+        assert_eq!(pos.to_array(), [1, -2, 3]);
+        assert_eq!(BlockPos::from([1, -2, 3]), pos);
+    }
 
     #[test]
     fn both_overlaps_everything() {
