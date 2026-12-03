@@ -180,20 +180,18 @@ fn is_primitive(ty: &str) -> bool {
     ty == "f64" || PRIMITIVES.contains(&ty)
 }
 
+fn is_array(ty: &str) -> bool {
+    let Some(body) = ty.strip_prefix('[').and_then(|t| t.strip_suffix(']')) else {
+        return false;
+    };
+    body.split_once("; ")
+        .is_some_and(|(element, count)| is_primitive(element) && count.chars().all(|c| c.is_ascii_digit()))
+}
+
 /// Plain `Copy` values SAPI carries as they are: primitives, arrays of them, and an `Option` of one.
 fn is_value(ty: &str) -> bool {
-    if is_primitive(ty) {
-        return true;
-    }
-    if let Some(inner) = ty.strip_prefix("Option<").and_then(|t| t.strip_suffix('>')) {
-        return is_primitive(inner);
-    }
-    if let Some(body) = ty.strip_prefix('[').and_then(|t| t.strip_suffix(']')) {
-        if let Some((element, count)) = body.split_once("; ") {
-            return is_primitive(element) && count.chars().all(|c| c.is_ascii_digit());
-        }
-    }
-    false
+    let plain = |t: &str| is_primitive(t) || is_array(t);
+    plain(ty) || ty.strip_prefix("Option<").and_then(|t| t.strip_suffix('>')).is_some_and(plain)
 }
 
 /// The pieces of a `Hooks` trait method signature SAPI needs.
@@ -231,6 +229,10 @@ fn host_is_supported(host: &str) -> bool {
     matches!(host, "&mut dyn ServerHost" | "&mut dyn ClientHost" | "&dyn ClientHost" | "&dyn ServerHost")
 }
 
+/// Game types SAPI carries as its own types, because both games define them the same way and the
+/// generated code converts them: see `generate::carried`.
+pub const CARRIED: [&str; 4] = ["BlockPos", "EntityRef", "PlayerRef", "Hand"];
+
 fn classify(arguments: &[(String, String)], kind: Kind) -> Option<Vec<Arg>> {
     let mut args = Vec::new();
     let mut cancelled = false;
@@ -244,6 +246,8 @@ fn classify(arguments: &[(String, String)], kind: Kind) -> Option<Vec<Arg>> {
                 return None;
             }
             args.push(Arg::Output { name: name.clone(), ty: inner.to_owned() });
+        } else if CARRIED.contains(&ty.as_str()) {
+            args.push(Arg::Input { name: name.clone(), ty: ty.clone() });
         } else if ty == "&'a str" {
             args.push(Arg::Text { name: name.clone() });
         } else if is_value(ty) {
@@ -390,6 +394,19 @@ mod tests {
     fn an_answer_array_written_without_a_space_is_understood() {
         let args = [("target".to_owned(), "&'a mut[f64; 3]".to_owned())];
         assert_eq!(classify(&args, Kind::Listen), Some(vec![Arg::Output { name: "target".to_owned(), ty: "[f64; 3]".to_owned() }]));
+    }
+
+    #[test]
+    fn carried_game_types_are_inputs_only() {
+        let args = [
+            ("a".to_owned(), "Option<[i32; 3]>".to_owned()),
+            ("b".to_owned(), "BlockPos".to_owned()),
+            ("d".to_owned(), "PlayerRef".to_owned()),
+            ("e".to_owned(), "Hand".to_owned()),
+            ("c".to_owned(), "Option<BlockPos>".to_owned()),
+        ];
+        assert_eq!(classify(&args[..4], Kind::Listen).map(|a| a.len()), Some(4));
+        assert!(classify(&args[4..], Kind::Listen).is_none(), "only a plain value of a carried type is carried");
     }
 
     #[test]
