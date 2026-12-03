@@ -226,12 +226,15 @@ fn parse_signature(signature: &str) -> Option<Shape> {
 }
 
 fn host_is_supported(host: &str) -> bool {
-    matches!(host, "&mut dyn ServerHost" | "&mut dyn ClientHost" | "&dyn ClientHost" | "&dyn ServerHost")
+    matches!(
+        host,
+        "&mut dyn ServerHost" | "&mut dyn ClientHost" | "&dyn ClientHost" | "&dyn ServerHost" | "&dyn LevelHost" | "&mut dyn LevelHost"
+    )
 }
 
 /// Game types SAPI carries as its own types, because both games define them the same way and the
 /// generated code converts them: see `generate::carried`.
-pub const CARRIED: [&str; 4] = ["BlockPos", "EntityRef", "PlayerRef", "Hand"];
+pub const CARRIED: [&str; 5] = ["BlockPos", "EntityRef", "PlayerRef", "Hand", "LevelDimension"];
 
 fn classify(arguments: &[(String, String)], kind: Kind) -> Option<Vec<Arg>> {
     let mut args = Vec::new();
@@ -391,6 +394,19 @@ mod tests {
     }
 
     #[test]
+    fn a_level_hosted_hook_is_portable() {
+        let sig = "fn h(&self, _: &dyn LevelHost, _: &mut HEvent)";
+        let level = r#""contract":"listen","arguments":[{"name":"dimension","type":"LevelDimension"}]"#;
+        let a = export("1", level, sig);
+        let found = portable_hooks(&a, &a, &[]);
+        assert_eq!(found.hooks.len(), 1);
+        assert_eq!(found.hooks[0].host, "&dyn LevelHost");
+        let unknown = "fn h(&self, _: &dyn OtherHost, _: &mut HEvent)";
+        let b = export("1", level, unknown);
+        assert_eq!(portable_hooks(&b, &b, &[]).report.other_shape, 1);
+    }
+
+    #[test]
     fn an_answer_array_written_without_a_space_is_understood() {
         let args = [("target".to_owned(), "&'a mut[f64; 3]".to_owned())];
         assert_eq!(classify(&args, Kind::Listen), Some(vec![Arg::Output { name: "target".to_owned(), ty: "[f64; 3]".to_owned() }]));
@@ -403,10 +419,11 @@ mod tests {
             ("b".to_owned(), "BlockPos".to_owned()),
             ("d".to_owned(), "PlayerRef".to_owned()),
             ("e".to_owned(), "Hand".to_owned()),
+            ("f".to_owned(), "LevelDimension".to_owned()),
             ("c".to_owned(), "Option<BlockPos>".to_owned()),
         ];
-        assert_eq!(classify(&args[..4], Kind::Listen).map(|a| a.len()), Some(4));
-        assert!(classify(&args[4..], Kind::Listen).is_none(), "only a plain value of a carried type is carried");
+        assert_eq!(classify(&args[..5], Kind::Listen).map(|a| a.len()), Some(5));
+        assert!(classify(&args[5..], Kind::Listen).is_none(), "only a plain value of a carried type is carried");
     }
 
     #[test]
