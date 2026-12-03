@@ -9,10 +9,10 @@ trait method signature, and its arguments are plain values.
 | Count | What |
 | ---: | --- |
 | 668 | hooks present in both games |
-| 171 | **offered** (listen or cancel, plain-value arguments) |
+| 178 | **offered** (listen or cancel, plain-value arguments) |
 | 283 | differ between the games in contract, arguments or signature |
 | 29 | collect or replace hooks (answer through a return value) |
-| 104 | have a game type as an argument, or a cancel flag SAPI cannot read |
+| 97 | have a game type as an argument, or a cancel flag SAPI cannot read |
 | 74 | have a method shape not handled yet |
 
 The 7 hand-written lifecycle hooks (`sapi_events::lifecycle`) are not in the table below.
@@ -53,6 +53,7 @@ The games' own documentation says when each hook fires.
 | `client_stopping` | client | listen |  |
 | `compost_item` | server | listen | `pos: [i32; 3]`, `item: &str` |
 | `compute_fov` | client | listen | `partial: f32`, `camera: [f64; 3]`, `degrees: f32` |
+| `container_opened` | server | cancel | `player: u128`, `name: &str`, `kind: &str`, `pos: Option<[i32; 3]>` |
 | `crafter_craft` | server | listen | `pos: [i32; 3]`, `recipe: &str` |
 | `create_spawn_position` | server | cancel | `position: &mut [i32; 3]` (answer), `rotation: &mut [f32; 2]` (answer) |
 | `creative_slot` | server | cancel | `player: u128`, `name: &str`, `slot: i32`, `item: &str`, `count: i32` |
@@ -60,6 +61,7 @@ The games' own documentation says when each hook fires.
 | `creeper_power` | server | listen | `entity: u32`, `lightning: [f64; 3]` |
 | `customize_chat_overlay` | client | listen | `gui_width: i32`, `gui_height: i32`, `focused: bool`, `x: i32`, `y: i32` |
 | `difficulty_changed` | server | listen | `from: &str`, `to: &str` |
+| `ender_pearl_teleport` | server | cancel | `owner: EntityRef`, `pearl: u32`, `from: [f64; 3]`, `target: &mut [f64; 3]` (answer), `damage: f32`, `hit_entity: Option<u32>`, `hit_block: [i32; 3]`, `hit_face: [i32; 3]`, `hit_at: [f64; 3]` |
 | `entities_load` | server | listen | `dimension: &str`, `chunk: [i32; 2]`, `count: usize` |
 | `entities_unload` | server | listen | `dimension: &str`, `chunk: [i32; 2]`, `count: usize` |
 | `entity_break_door` | server | listen | `entity: u32`, `kind: &str`, `pos: [i32; 3]` |
@@ -72,9 +74,11 @@ The games' own documentation says when each hook fires.
 | `entity_outline` | client | listen | `entity_id: u32`, `kind: &str`, `outline: &mut Option<u32>` (answer) |
 | `entity_portal` | server | listen | `dimension: &str`, `entity: u32`, `pos: [i32; 3]` |
 | `entity_pose_change` | server | listen | `player: u128`, `name: &str`, `from: &str`, `to: &str` |
+| `entity_struck_by_lightning` | server | cancel | `entity: EntityRef`, `bolt: EntityRef` |
 | `entity_tame` | server | listen | `entity: u32`, `kind: &str`, `owner: Option<u128>` |
 | `entity_teleport` | server | listen | `dimension: &str`, `entity: u32`, `from: [f64; 3]`, `to: [f64; 3]` |
 | `entity_toggle_glide` | server | listen | `player: u128`, `name: &str`, `gliding: bool` |
+| `entity_travel_to_dimension` | server | cancel | `entity: EntityRef`, `dimension: &str`, `cause: &str` |
 | `entity_unleash` | server | listen | `entity: u32`, `kind: &str` |
 | `exp_bottle` | server | listen | `pos: [f64; 3]`, `experience: u32` |
 | `experience_orb_can_merge` | server | listen | `dimension: &str`, `into: u32`, `from: u32`, `into_value: i32`, `from_value: i32`, `can_merge: bool` |
@@ -89,6 +93,7 @@ The games' own documentation says when each hook fires.
 | `furnace_start_smelt` | server | listen | `pos: [i32; 3]`, `item: &str` |
 | `hanging_break` | server | cancel | `player: Option<u128>`, `kind: &str`, `pos: [i32; 3]` |
 | `hanging_place` | server | cancel | `player: u128`, `name: &str`, `kind: &str`, `pos: [i32; 3]` |
+| `hopper_inventory_search` | server | listen | `hopper: [i32; 3]`, `container: Option<[i32; 3]>`, `entity: Option<u32>` |
 | `inventory_block_start` | server | cancel | `player: u128`, `name: &str`, `pos: [i32; 3]` |
 | `item_spawn` | server | listen | `entity: u32`, `item: &str`, `count: i32`, `pos: [f64; 3]` |
 | `key_mapping_pre` | client | cancel | `mapping: &str`, `pressed: bool` |
@@ -141,6 +146,7 @@ The games' own documentation says when each hook fires.
 | `player_recipe_book_click` | server | listen | `player: u128`, `name: &str`, `recipe: &str`, `all: bool` |
 | `player_recipe_discovered` | server | cancel | `player: u128`, `name: &str`, `recipe: &str` |
 | `player_riptide` | server | listen | `player: u128`, `name: &str` |
+| `player_set_spawn` | server | cancel | `player: u128`, `player_entity_id: i32`, `name: &str`, `dimension: &str`, `pos: Option<[i32; 3]>`, `forced: bool` |
 | `player_shear_entity` | server | cancel | `player: u128`, `name: &str`, `entity_id: i32`, `off_hand: bool` |
 | `player_shield_disable` | server | listen | `player: u128`, `name: &str`, `ticks: u32` |
 | `player_sprint` | server | listen | `player: u128`, `name: &str`, `sprinting: bool` |
@@ -170,6 +176,7 @@ The games' own documentation says when each hook fires.
 | `raid_spawn_wave` | server | listen | `raid: i32`, `pos: [i32; 3]`, `wave: i32`, `raiders: usize` |
 | `render_gui_pre` | client | cancel |  |
 | `resource_pack_status` | server | listen | `player: u128`, `name: &str`, `status: i32` |
+| `right_click_empty` | client | listen | `hand: Hand` |
 | `sculk_bloom` | server | listen | `dimension: &str`, `pos: [i32; 3]` |
 | `server_about_to_start` | server | listen | `dedicated: bool` |
 | `server_stopped` | server | listen | `dedicated: bool` |
