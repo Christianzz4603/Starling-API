@@ -4,7 +4,8 @@
 //! does not depend on which game it is: which side of the connection something runs on, which
 //! backend is in use, and how players are named.
 
-use std::fmt;
+use std::fmt::{self, Write as _};
+use std::sync::{PoisonError, RwLock};
 
 /// Which side of the connection code runs on.
 ///
@@ -137,6 +138,89 @@ pub enum Hand {
     Off,
 }
 
+/// A level's full `namespace:path` name, such as `mymod:mining`.
+///
+/// Names are interned: the first time a name is seen it is stored for the rest of the process, and
+/// a `LevelKey` is a copyable view of that one copy. A game has a handful of custom levels, so the
+/// table stays small; do not intern names that come from untrusted input.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct LevelKey(&'static str);
+
+/// Every name interned so far. Reads take a shared lock and allocate nothing.
+static LEVEL_KEYS: RwLock<Vec<&'static str>> = RwLock::new(Vec::new());
+
+/// Text written into a fixed buffer, so naming a level usually allocates nothing.
+struct StackText {
+    len: usize,
+    bytes: [u8; 128],
+}
+
+impl fmt::Write for StackText {
+    fn write_str(&mut self, text: &str) -> fmt::Result {
+        let end = self.len.checked_add(text.len()).filter(|end| *end <= self.bytes.len()).ok_or(fmt::Error)?;
+        self.bytes[self.len..end].copy_from_slice(text.as_bytes());
+        self.len = end;
+        Ok(())
+    }
+}
+
+impl LevelKey {
+    /// The key for `name`, storing the name if it is new.
+    #[must_use]
+    pub fn intern(name: &str) -> Self {
+        let find = |known: &[&'static str]| known.iter().copied().find(|known| *known == name);
+        if let Some(found) = find(&LEVEL_KEYS.read().unwrap_or_else(PoisonError::into_inner)) {
+            return Self(found);
+        }
+        let mut known = LEVEL_KEYS.write().unwrap_or_else(PoisonError::into_inner);
+        if let Some(found) = find(&known) {
+            return Self(found);
+        }
+        let stored: &'static str = Box::leak(name.to_owned().into_boxed_str());
+        known.push(stored);
+        Self(stored)
+    }
+
+    /// The key for a game's own level key, which is written out through [`fmt::Display`].
+    ///
+    /// Names up to 128 bytes are read without allocating; a longer one falls back to a `String`.
+    #[must_use]
+    pub fn intern_display(name: &impl fmt::Display) -> Self {
+        let mut text = StackText { len: 0, bytes: [0; 128] };
+        if write!(text, "{name}").is_ok() {
+            if let Ok(name) = std::str::from_utf8(&text.bytes[..text.len]) {
+                return Self::intern(name);
+            }
+        }
+        Self::intern(&name.to_string())
+    }
+
+    /// The name, as `namespace:path`.
+    #[must_use]
+    pub fn as_str(self) -> &'static str {
+        self.0
+    }
+}
+
+impl fmt::Display for LevelKey {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.0)
+    }
+}
+
+/// A dimension: one of the three the game ships, or a custom level by name.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Dimension {
+    /// The overworld.
+    Overworld,
+    /// The nether.
+    Nether,
+    /// The end.
+    End,
+    /// A level a mod or data pack adds.
+    Custom(LevelKey),
+}
+
 impl From<[i32; 3]> for BlockPos {
     fn from([x, y, z]: [i32; 3]) -> Self {
         Self { x, y, z }
@@ -172,5 +256,29 @@ mod tests {
     #[test]
     fn backend_display_names_the_target() {
         assert_eq!(Backend::Starling.to_string(), "Starling v0.9.0");
+    }
+
+    #[test]
+    fn a_level_name_is_stored_once() {
+        let a = LevelKey::intern("sapitest:one");
+        let b = LevelKey::intern("sapitest:one");
+        assert!(std::ptr::eq(a.as_str(), b.as_str()), "the same name shares one copy");
+        assert_ne!(a, LevelKey::intern("sapitest:two"));
+        assert_eq!(a.to_string(), "sapitest:one");
+    }
+
+    #[test]
+    fn a_displayed_name_matches_the_text_and_a_long_one_still_works() {
+        assert_eq!(LevelKey::intern_display(&"sapitest:shown"), LevelKey::intern("sapitest:shown"));
+        let long = format!("sapitest:{}", "x".repeat(300));
+        assert_eq!(LevelKey::intern_display(&long).as_str(), long);
+    }
+
+    #[test]
+    fn dimensions_compare_by_variant_and_name() {
+        let custom = Dimension::Custom(LevelKey::intern("sapitest:dim"));
+        assert_eq!(custom, Dimension::Custom(LevelKey::intern("sapitest:dim")));
+        assert_ne!(custom, Dimension::Overworld);
+        assert_ne!(Dimension::Nether, Dimension::End);
     }
 }
