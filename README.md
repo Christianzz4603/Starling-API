@@ -12,13 +12,13 @@ Early code. What exists and is tested:
 - `sapi-events`: event buses with priorities and cancellation; dispatch takes no lock and allocates nothing.
 - `sapi-runtime` and the two adapters (`adapters/starling`, `adapters/sunrise`): `mod_entry!` writes a mod's one
   `impl Hooks` for exactly the hooks the mod lists and forwards them to SAPI events.
-- 7 lifecycle hooks written by hand and **178 more hooks generated** from `spec/portable-hooks.json`, the hooks both games
-  export identically with plain-value arguments. Block positions, entity and player references and hands are carried as
-  SAPI's own types (`BlockPos`, `EntityId`, `PlayerId`, `Hand`). See [docs/portable-hooks.md](docs/portable-hooks.md) for the list and for
+- 7 lifecycle hooks written by hand and **189 more hooks generated** from `spec/portable-hooks.json`, the hooks both games
+  export identically with plain-value arguments. Block positions, entity and player references, hands and dimensions are carried as
+  SAPI's own types (`BlockPos`, `EntityId`, `PlayerId`, `Hand`, `Dimension`). See [docs/portable-hooks.md](docs/portable-hooks.md) for the list and for
   why the rest are not covered yet.
 - `sapi-surface`: reads the games' API exports and computes the coverage numbers and the spec.
 
-Not there yet: hooks that pass other game types (block states, items, chunks, dimensions), hooks that collect or replace values, world and
+Not there yet: hooks that pass other game types (block states, items, chunks), hooks that collect or replace values, world and
 host access, registries, commands, rendering and networking. They are tracked in the coverage docs, not claimed.
 
 ## Using it
