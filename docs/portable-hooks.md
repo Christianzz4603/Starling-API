@@ -9,11 +9,11 @@ trait method signature, and its arguments are plain values.
 | Count | What |
 | ---: | --- |
 | 668 | hooks present in both games |
-| 178 | **offered** (listen or cancel, plain-value arguments) |
+| 189 | **offered** (listen or cancel, plain-value arguments) |
 | 283 | differ between the games in contract, arguments or signature |
 | 29 | collect or replace hooks (answer through a return value) |
-| 97 | have a game type as an argument, or a cancel flag SAPI cannot read |
-| 74 | have a method shape not handled yet |
+| 108 | have a game type as an argument, or a cancel flag SAPI cannot read |
+| 52 | have a method shape not handled yet |
 
 The 7 hand-written lifecycle hooks (`sapi_events::lifecycle`) are not in the table below.
 The games' own documentation says when each hook fires.
@@ -25,19 +25,24 @@ The games' own documentation says when each hook fires.
 | `armor_stand_manipulate` | server | cancel | `player: u128`, `name: &str`, `stand_id: i32`, `slot: &str` |
 | `attack_entity` | server | cancel | `entity: i32`, `kind: &str`, `pos: [f64; 3]` |
 | `beacon_state_change` | server | listen | `dimension: &str`, `pos: [i32; 3]`, `active: bool` |
+| `bell_ring` | server | cancel | `dimension: LevelDimension`, `player: Option<u128>`, `pos: BlockPos` |
 | `block_break_progress_update` | server | listen | `player: u128`, `name: &str`, `pos: [i32; 3]`, `progress: i32` |
+| `block_burn` | server | cancel | `dimension: LevelDimension`, `pos: BlockPos` |
 | `block_cook` | server | listen | `pos: [i32; 3]`, `item: &str`, `result: &str` |
 | `block_damage_abort` | server | listen | `player: u128`, `name: &str`, `pos: [i32; 3]` |
 | `block_dispense_armor` | server | listen | `dimension: &str`, `pos: [i32; 3]`, `item: &str`, `target: &str` |
 | `block_failed_dispense` | server | listen | `dimension: &str`, `pos: [i32; 3]`, `item: &str` |
+| `block_ignite` | server | cancel | `dimension: LevelDimension`, `player: Option<u128>`, `pos: BlockPos`, `cause: &str` |
 | `block_lock_check` | server | cancel | `player: u128`, `name: &str`, `pos: [i32; 3]` |
 | `block_receive_game` | server | cancel | `dimension: &str`, `pos: [i32; 3]`, `block: &str`, `event: &str` |
 | `block_shear_entity` | server | listen | `dimension: &str`, `pos: [i32; 3]`, `entity: u32`, `kind: &str` |
+| `block_spread` | server | cancel | `dimension: LevelDimension`, `kind: &str`, `from: BlockPos`, `to: BlockPos` |
 | `brewing_fuel` | server | listen | `pos: [i32; 3]`, `fuel: &str` |
 | `brewing_start` | server | listen | `pos: [i32; 3]`, `ingredient: &str` |
 | `bucket_empty` | server | cancel | `player: u128`, `name: &str`, `pos: [i32; 3]`, `fluid: &str` |
 | `calculate_player_turn` | client | listen | `player_entity_id: i32`, `player_uuid: u128`, `mouse_sensitivity: f64`, `cinematic_camera_enabled: bool` |
 | `campfire_start` | server | listen | `pos: [i32; 3]`, `item: &str` |
+| `cauldron_level_changed` | server | cancel | `dimension: LevelDimension`, `player: Option<u128>`, `pos: BlockPos`, `from_level: i32`, `to_level: i32`, `reason: &str` |
 | `chat_suggestion_applied` | client | listen | `original: &str`, `start: usize`, `end: usize`, `suggestion: &str`, `input: &str` |
 | `chunk_load` | server | listen | `dimension: &str`, `chunk: [i32; 2]`, `new: bool` |
 | `chunk_unload` | server | listen | `dimension: &str`, `chunk: [i32; 2]` |
@@ -86,6 +91,8 @@ The games' own documentation says when each hook fires.
 | `explosion_prime` | server | listen | `center: [f64; 3]`, `radius: f32` |
 | `firework_explode` | server | listen | `entity: u32`, `pos: [f64; 3]`, `bursts: usize` |
 | `flip_frame` | client | listen |  |
+| `fluid_level_change` | server | cancel | `dimension: LevelDimension`, `pos: BlockPos`, `fluid: &str`, `from: i32`, `to: i32` |
+| `fluid_tick` | server | cancel | `dimension: LevelDimension`, `pos: BlockPos`, `fluid: &str` |
 | `food_level_changed` | server | cancel | `player: u128`, `name: &str`, `from: i32`, `to: i32` |
 | `framerate_limit` | client | listen | `focused: bool`, `minimized: bool`, `in_world: bool`, `limit: i32` |
 | `furnace_burn` | server | listen | `pos: [i32; 3]`, `fuel: &str` |
@@ -94,9 +101,11 @@ The games' own documentation says when each hook fires.
 | `hanging_break` | server | cancel | `player: Option<u128>`, `kind: &str`, `pos: [i32; 3]` |
 | `hanging_place` | server | cancel | `player: u128`, `name: &str`, `kind: &str`, `pos: [i32; 3]` |
 | `hopper_inventory_search` | server | listen | `hopper: [i32; 3]`, `container: Option<[i32; 3]>`, `entity: Option<u32>` |
+| `hopper_pickup_item` | server | cancel | `dimension: LevelDimension`, `pos: BlockPos`, `item: &str`, `count: u32` |
 | `inventory_block_start` | server | cancel | `player: u128`, `name: &str`, `pos: [i32; 3]` |
 | `item_spawn` | server | listen | `entity: u32`, `item: &str`, `count: i32`, `pos: [f64; 3]` |
 | `key_mapping_pre` | client | cancel | `mapping: &str`, `pressed: bool` |
+| `leaves_decay` | server | cancel | `dimension: LevelDimension`, `pos: BlockPos` |
 | `left_click_empty` | client | listen |  |
 | `level_load` | server | listen | `dimension: &str` |
 | `level_save` | server | listen | `dimension: &str` |
@@ -108,6 +117,7 @@ The games' own documentation says when each hook fires.
 | `menu_background` | client | listen | `radius: &mut Option<f32>` (answer) |
 | `mod_container_viewers` | server | listen | `dimension: &str`, `pos: [i32; 3]`, `viewers: u32`, `previous: u32` |
 | `model_baking_completed` | client | listen |  |
+| `moisture_change` | server | cancel | `dimension: LevelDimension`, `pos: BlockPos`, `from: i32`, `to: i32` |
 | `mouse_button_post` | client | listen | `button: i32`, `pressed: bool`, `modifiers: u32` |
 | `mouse_button_pre` | client | cancel | `button: i32`, `pressed: bool`, `modifiers: u32` |
 | `mouse_scrolling` | client | cancel | `scroll: [f64; 2]`, `accumulated: [i32; 2]`, `buttons: [bool; 3]`, `cursor: [f32; 2]`, `modifiers: u32` |
@@ -181,6 +191,7 @@ The games' own documentation says when each hook fires.
 | `server_about_to_start` | server | listen | `dedicated: bool` |
 | `server_stopped` | server | listen | `dedicated: bool` |
 | `server_tick_rate_changed` | server | listen |  |
+| `sponge_absorb` | server | listen | `dimension: LevelDimension`, `pos: BlockPos` |
 | `spread_players_teleport` | server | cancel | `dimension: &str`, `entity: u32`, `player: Option<u128>`, `from: [f64; 3]`, `target: &mut [f64; 3]` (answer) |
 | `target_hit` | server | listen | `dimension: &str`, `pos: [i32; 3]`, `strength: i32` |
 | `teleport_command` | server | cancel | `dimension: &str`, `entity: u32`, `from: [f64; 3]`, `to: &mut [f64; 3]` (answer) |
