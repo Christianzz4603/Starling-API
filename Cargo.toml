@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/sapi-core", "crates/sapi-events", "crates/sapi-perf", "crates/sapi-runtime", "crates/sapi-surface"]
+members = ["crates/sapi-core", "crates/sapi-events", "crates/sapi-runtime", "crates/sapi-surface"]
 exclude = ["adapters/starling", "adapters/sunrise"]
 
 [workspace.package]
