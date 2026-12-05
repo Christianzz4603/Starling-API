@@ -4,12 +4,21 @@
 //! sapi-surface summary SURFACE.json
 //! sapi-surface compare A.json B.json [A_NAME B_NAME]
 //! sapi-surface gen-spec STARLING.json SUNRISE.json ROOT STARLING_NAME SUNRISE_NAME
+//! sapi-surface inject-report POINTS.json BUILD_NAME
+//! sapi-surface inject-list POINTS.json DOMAIN
+//! sapi-surface inject-rows POINTS.json NAME[:head|return|replace]...
 //! ```
 
 use sapi_surface::generate::{self, LIFECYCLE_HOOKS};
+use sapi_surface::inject;
 use sapi_surface::portable::{portable_hooks, Spec};
 use sapi_surface::{compare, Surface};
 use std::process::ExitCode;
+
+fn load_points(path: &str) -> Result<inject::Catalog, String> {
+    let text = std::fs::read_to_string(path).map_err(|e| format!("{path}: {e}"))?;
+    inject::Catalog::parse(&text).map_err(|e| format!("{path}: {e}"))
+}
 
 fn load(path: &str) -> Result<Surface, String> {
     let text = std::fs::read_to_string(path).map_err(|e| format!("{path}: {e}"))?;
@@ -51,7 +60,27 @@ fn run(args: &[String]) -> Result<String, String> {
             write("docs/portable-hooks.md", generate::coverage_doc(&spec.portable(), a_name, b_name))?;
             Ok(format!("{} portable hooks written ({:?})\n", spec.hooks.len(), spec.report))
         }
-        _ => Err("usage: sapi-surface summary SURFACE.json | compare A.json B.json [A_NAME B_NAME] | gen-spec STARLING.json SUNRISE.json ROOT STARLING_NAME SUNRISE_NAME".to_owned()),
+        Some("inject-report") if args.len() == 3 => {
+            let catalog = load_points(&args[1])?;
+            Ok(inject::report_doc(&catalog, &args[2]))
+        }
+        Some("inject-list") if args.len() == 3 => {
+            let catalog = load_points(&args[1])?;
+            let mut lines: Vec<String> = catalog
+                .listenable()
+                .filter(|p| inject::point_domain(&p.target) == args[2])
+                .map(|p| format!("{}\t{}", p.name, p.target))
+                .collect();
+            lines.sort();
+            Ok(lines.join("\n") + "\n")
+        }
+        Some("inject-rows") if args.len() >= 3 => {
+            let catalog = load_points(&args[1])?;
+            let requests = args[2..].iter().map(|r| inject::Request::parse(r)).collect::<Result<Vec<_>, _>>().map_err(|e| e.to_string())?;
+            let rows = inject::select(&catalog, &requests).map_err(|e| e.to_string())?;
+            Ok(rows.iter().map(inject::Row::toml).collect::<Vec<_>>().join("\n"))
+        }
+        _ => Err("usage: sapi-surface summary SURFACE.json | compare A.json B.json [A_NAME B_NAME] | inject-report POINTS.json BUILD_NAME | inject-list POINTS.json DOMAIN | inject-rows POINTS.json NAME[:head|return|replace]... | gen-spec STARLING.json SUNRISE.json ROOT STARLING_NAME SUNRISE_NAME".to_owned()),
     }
 }
 

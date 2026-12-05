@@ -11,6 +11,7 @@
 mod compare;
 mod domain;
 pub mod generate;
+pub mod inject;
 pub mod portable;
 mod surface;
 

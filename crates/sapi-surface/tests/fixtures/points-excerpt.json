@@ -1,0 +1,157 @@
+{
+ "points": [
+  {
+   "api_refusal": null,
+   "name": "tick_block_entities",
+   "target": "horizon_client::game::block_entity_ticks::Game<'_>::tick_block_entities",
+   "side": "both",
+   "host": "both",
+   "record": "TickBlockEntitiesArgs",
+   "args": [],
+   "returns": "cancel",
+   "return_ty": "Result<()>",
+   "at_return": true,
+   "signature_hash": "a882f28b36a1889779be2adfefc9fe53"
+  },
+  {
+   "api_refusal": null,
+   "name": "settle_rain_fog",
+   "target": "horizon_client::game::render_tick::Game<'_>::settle_rain_fog",
+   "side": "both",
+   "host": "both",
+   "record": "SettleRainFogArgs",
+   "args": [],
+   "returns": "cancel",
+   "return_ty": "()",
+   "at_return": true,
+   "signature_hash": "935d7a81518a90a8758d2f373c89ecbe"
+  },
+  {
+   "api_refusal": null,
+   "name": "arena_loaded",
+   "target": "horizon_client::game::dragon::Game<'_>::arena_loaded",
+   "side": "both",
+   "host": "host",
+   "record": "ArenaLoadedArgs",
+   "args": [],
+   "returns": "result",
+   "return_ty": "bool",
+   "at_return": true,
+   "signature_hash": "2ebea2e0e8d0a5fb948acf2cbe6eb428"
+  },
+  {
+   "api_refusal": null,
+   "name": "activate_exit_portal",
+   "target": "horizon_client::game::end::Game<'_>::activate_exit_portal",
+   "side": "both",
+   "host": "both",
+   "record": "ActivateExitPortalArgs",
+   "args": [],
+   "returns": "cancel",
+   "return_ty": "Result<()>",
+   "at_return": true,
+   "signature_hash": "e09ff02bf1df2494e9cf89b45498d7eb"
+  },
+  {
+   "api_refusal": null,
+   "name": "account_worn",
+   "target": "horizon_client::game::own_skin::Game<'_>::account_worn",
+   "side": "both",
+   "host": "both",
+   "record": "AccountWornArgs",
+   "args": [],
+   "returns": "none",
+   "return_ty": "Worn",
+   "at_return": true,
+   "signature_hash": "e2ad482f6fc019642f0077d356b73d06"
+  },
+  {
+   "api_refusal": null,
+   "name": "acting_player_name",
+   "target": "horizon_client::game::commands::Game<'_>::acting_player_name",
+   "side": "both",
+   "host": "host",
+   "record": "ActingPlayerNameArgs",
+   "args": [],
+   "returns": "none",
+   "return_ty": "&str",
+   "at_return": false,
+   "signature_hash": "e31313afb2693a92bf06e330c2cabcc2"
+  },
+  {
+   "api_refusal": "argument 1 `chat` (`QueuedChat`) has no API type yet",
+   "name": "accept_chat",
+   "target": "horizon_client::game::remote::Game<'_>::accept_chat",
+   "side": "both",
+   "host": "both",
+   "record": "AcceptChatArgs",
+   "args": [],
+   "returns": "none",
+   "return_ty": "bool",
+   "at_return": false,
+   "signature_hash": "c6e94cc9db3b7e483578847f5ecb433f"
+  },
+  {
+   "api_refusal": null,
+   "name": "button_image_wait",
+   "target": "horizon_client::game::touch::Game<'_>::button_image_wait",
+   "side": "both",
+   "host": "both",
+   "record": "ButtonImageWaitArgs",
+   "args": [],
+   "returns": "result",
+   "return_ty": "bool",
+   "at_return": true,
+   "signature_hash": "110b252a414cd8bca79a3bf2e29dae0b"
+  },
+  {
+   "api_refusal": null,
+   "name": "game_perf_lab_clock",
+   "target": "horizon_client::game::perf_lab::clock",
+   "side": "none",
+   "host": "none",
+   "record": "GamePerfLabClockArgs",
+   "args": [
+    [
+     "seconds",
+     "u32"
+    ]
+   ],
+   "returns": "result",
+   "return_ty": "String",
+   "at_return": true,
+   "signature_hash": "36c1855ee12f62abfb3d3be1ad3f436b"
+  },
+  {
+   "api_refusal": null,
+   "name": "amethyst_projectile_hit",
+   "target": "horizon_client::game::creatures::Game<'_>::amethyst_projectile_hit",
+   "side": "both",
+   "host": "both",
+   "record": "AmethystProjectileHitArgs",
+   "args": [
+    [
+     "pos",
+     "[i32 ; 3]"
+    ]
+   ],
+   "returns": "cancel",
+   "return_ty": "()",
+   "at_return": true,
+   "signature_hash": "c1ae2ccbf6af47a2861de0434120dd68"
+  },
+  {
+   "api_refusal": null,
+   "name": "enabled_feature_ids",
+   "target": "horizon_client::game::native_level_world::Game<'_>::enabled_feature_ids",
+   "side": "both",
+   "host": "host",
+   "record": "EnabledFeatureIdsArgs",
+   "args": [],
+   "returns": "none",
+   "return_ty": "&Arc<[String]>",
+   "at_return": false,
+   "signature_hash": "591106334429a112f2892484a37a1bbf"
+  }
+ ]
+}
