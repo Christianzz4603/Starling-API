@@ -1,0 +1,15 @@
+[package]
+name = "sapi-network"
+description = "Backend-neutral networking: a byte-level packet codec and a router from named channels to typed handlers."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+sapi-core = { path = "../sapi-core" }
+
+[lints]
+workspace = true
