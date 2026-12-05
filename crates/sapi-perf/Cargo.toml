@@ -1,0 +1,12 @@
+[package]
+name = "sapi-perf"
+description = "Frame-time statistics, GPU/CPU-bound detection and a resolution-scale governor for performance mods. Pure logic: no game calls, no allocation."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
