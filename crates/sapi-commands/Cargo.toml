@@ -1,0 +1,15 @@
+[package]
+name = "sapi-commands"
+description = "Backend-neutral command trees: literals, typed arguments, permission levels, parsing and usage text."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+sapi-core = { path = "../sapi-core" }
+
+[lints]
+workspace = true
