@@ -17,6 +17,8 @@ Early code. What exists and is tested:
   SAPI's own types (`BlockPos`, `EntityId`, `PlayerId`, `Hand`, `Dimension`). See [docs/portable-hooks.md](docs/portable-hooks.md) for the list and for
   why the rest are not covered yet.
 - `sapi-surface`: reads the games' API exports and computes the coverage numbers and the spec.
+- `sapi-perf`: frame-time window, GPU/CPU-bound detection and a resolution-scale governor, tested against simulated
+  workloads. **Not wired to the game yet.** See [docs/performance.md](docs/performance.md).
 - Injection points: Starling can also listen at engine functions the game does not name as hooks (5,556 in v0.9.0).
   `sapi-surface` reads a build's `points.json`, groups the points by domain, checks a mod's requests by Starling's own
   rules and writes the `[[inject]]` rows. Listener glue that routes them to SAPI events is **not built yet**, because it
@@ -64,6 +66,7 @@ cargo run -p sapi-surface -- gen-spec STARLING.json SUNRISE.json . "Starling v0.
 
 | Document | What it is |
 | --- | --- |
+| [docs/performance.md](docs/performance.md) | What resolution scale can and cannot do, and the `sapi-perf` toolkit |
 | [docs/injection.md](docs/injection.md) | Injection points: what the game provides, what SAPI does, what is missing |
 | [docs/inject-points.md](docs/inject-points.md) | The 5,556 injection points of v0.9.0 by domain |
 | [docs/mixin-targets.md](docs/mixin-targets.md) | The 13,073 functions of v0.9.0 that can take a mixin, and where the limit is |
