@@ -4,6 +4,10 @@
 //! does not depend on which game it is: which side of the connection something runs on, which
 //! backend is in use, and how players are named.
 
+pub mod identifier;
+
+pub use identifier::{Identifier, IdentifierError};
+
 use std::fmt::{self, Write as _};
 use std::sync::{PoisonError, RwLock};
 
@@ -157,7 +161,11 @@ struct StackText {
 
 impl fmt::Write for StackText {
     fn write_str(&mut self, text: &str) -> fmt::Result {
-        let end = self.len.checked_add(text.len()).filter(|end| *end <= self.bytes.len()).ok_or(fmt::Error)?;
+        let end = self
+            .len
+            .checked_add(text.len())
+            .filter(|end| *end <= self.bytes.len())
+            .ok_or(fmt::Error)?;
         self.bytes[self.len..end].copy_from_slice(text.as_bytes());
         self.len = end;
         Ok(())
@@ -186,7 +194,10 @@ impl LevelKey {
     /// Names up to 128 bytes are read without allocating; a longer one falls back to a `String`.
     #[must_use]
     pub fn intern_display(name: &impl fmt::Display) -> Self {
-        let mut text = StackText { len: 0, bytes: [0; 128] };
+        let mut text = StackText {
+            len: 0,
+            bytes: [0; 128],
+        };
         if write!(text, "{name}").is_ok() {
             if let Ok(name) = std::str::from_utf8(&text.bytes[..text.len]) {
                 return Self::intern(name);
@@ -250,7 +261,10 @@ mod tests {
     fn player_id_displays_as_a_uuid() {
         let id = PlayerId(0x0123_4567_89ab_cdef_0123_4567_89ab_cdef);
         assert_eq!(id.to_string(), "01234567-89ab-cdef-0123-456789abcdef");
-        assert_eq!(PlayerId(1).to_string(), "00000000-0000-0000-0000-000000000001");
+        assert_eq!(
+            PlayerId(1).to_string(),
+            "00000000-0000-0000-0000-000000000001"
+        );
     }
 
     #[test]
@@ -262,14 +276,20 @@ mod tests {
     fn a_level_name_is_stored_once() {
         let a = LevelKey::intern("sapitest:one");
         let b = LevelKey::intern("sapitest:one");
-        assert!(std::ptr::eq(a.as_str(), b.as_str()), "the same name shares one copy");
+        assert!(
+            std::ptr::eq(a.as_str(), b.as_str()),
+            "the same name shares one copy"
+        );
         assert_ne!(a, LevelKey::intern("sapitest:two"));
         assert_eq!(a.to_string(), "sapitest:one");
     }
 
     #[test]
     fn a_displayed_name_matches_the_text_and_a_long_one_still_works() {
-        assert_eq!(LevelKey::intern_display(&"sapitest:shown"), LevelKey::intern("sapitest:shown"));
+        assert_eq!(
+            LevelKey::intern_display(&"sapitest:shown"),
+            LevelKey::intern("sapitest:shown")
+        );
         let long = format!("sapitest:{}", "x".repeat(300));
         assert_eq!(LevelKey::intern_display(&long).as_str(), long);
     }
