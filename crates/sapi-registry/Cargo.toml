@@ -1,0 +1,15 @@
+[package]
+name = "sapi-registry"
+description = "Backend-neutral registries keyed by Identifier: filled at startup, then frozen and read without locks."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+sapi-core = { path = "../sapi-core" }
+
+[lints]
+workspace = true
