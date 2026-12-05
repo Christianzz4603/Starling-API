@@ -20,7 +20,8 @@ Early code. What exists and is tested:
 - Injection points: Starling can also listen at engine functions the game does not name as hooks (5,556 in v0.9.0).
   `sapi-surface` reads a build's `points.json`, groups the points by domain, checks a mod's requests by Starling's own
   rules and writes the `[[inject]]` rows. Listener glue that routes them to SAPI events is **not built yet**, because it
-  needs a staged game SDK. See [docs/injection.md](docs/injection.md) and [docs/inject-points.md](docs/inject-points.md).
+  needs a staged game SDK. `mixin-report` does the same for the functions a native mod can change from inside (13,073 in v0.9.0). See
+  [docs/injection.md](docs/injection.md), [docs/inject-points.md](docs/inject-points.md) and [docs/mixin-targets.md](docs/mixin-targets.md).
 
 Not there yet: hooks that pass other game types (block states, items, chunks), hooks that collect or replace values, world and
 host access, registries, commands, rendering and networking. They are tracked in the coverage docs, not claimed.
@@ -65,6 +66,7 @@ cargo run -p sapi-surface -- gen-spec STARLING.json SUNRISE.json . "Starling v0.
 | --- | --- |
 | [docs/injection.md](docs/injection.md) | Injection points: what the game provides, what SAPI does, what is missing |
 | [docs/inject-points.md](docs/inject-points.md) | The 5,556 injection points of v0.9.0 by domain |
+| [docs/mixin-targets.md](docs/mixin-targets.md) | The 13,073 functions of v0.9.0 that can take a mixin, and where the limit is |
 | [docs/portable-hooks.md](docs/portable-hooks.md) | The generated hooks and why others are not offered yet |
 | [docs/coverage-starling-0.9.0.md](docs/coverage-starling-0.9.0.md) | Coverage of Starling v0.9.0 by domain |
 | [docs/starling-vs-sunrise.md](docs/starling-vs-sunrise.md) | How the two games' APIs compare |

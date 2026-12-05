@@ -7,10 +7,13 @@
 //! sapi-surface inject-report POINTS.json BUILD_NAME
 //! sapi-surface inject-list POINTS.json DOMAIN
 //! sapi-surface inject-rows POINTS.json NAME[:head|return|replace]...
+//! sapi-surface mixin-report INTERNALS.json POINTS.json BUILD_NAME
+//! sapi-surface mixin-list INTERNALS.json DOMAIN [TEXT [POINTS.json]]
 //! ```
 
 use sapi_surface::generate::{self, LIFECYCLE_HOOKS};
 use sapi_surface::inject;
+use sapi_surface::mixin;
 use sapi_surface::portable::{portable_hooks, Spec};
 use sapi_surface::{compare, Surface};
 use std::process::ExitCode;
@@ -18,6 +21,11 @@ use std::process::ExitCode;
 fn load_points(path: &str) -> Result<inject::Catalog, String> {
     let text = std::fs::read_to_string(path).map_err(|e| format!("{path}: {e}"))?;
     inject::Catalog::parse(&text).map_err(|e| format!("{path}: {e}"))
+}
+
+fn load_internals(path: &str) -> Result<mixin::Targets, String> {
+    let text = std::fs::read_to_string(path).map_err(|e| format!("{path}: {e}"))?;
+    mixin::Targets::parse(&text).map_err(|e| format!("{path}: {e}"))
 }
 
 fn load(path: &str) -> Result<Surface, String> {
@@ -80,7 +88,27 @@ fn run(args: &[String]) -> Result<String, String> {
             let rows = inject::select(&catalog, &requests).map_err(|e| e.to_string())?;
             Ok(rows.iter().map(inject::Row::toml).collect::<Vec<_>>().join("\n"))
         }
-        _ => Err("usage: sapi-surface summary SURFACE.json | compare A.json B.json [A_NAME B_NAME] | inject-report POINTS.json BUILD_NAME | inject-list POINTS.json DOMAIN | inject-rows POINTS.json NAME[:head|return|replace]... | gen-spec STARLING.json SUNRISE.json ROOT STARLING_NAME SUNRISE_NAME".to_owned()),
+        Some("mixin-report") if args.len() == 4 => {
+            let targets = load_internals(&args[1])?;
+            let points = load_points(&args[2])?;
+            Ok(mixin::report_doc(&targets, &points, &args[3]))
+        }
+        Some("mixin-list") if (3..=5).contains(&args.len()) => {
+            let mut targets = load_internals(&args[1])?;
+            if let Some(points) = args.get(4) {
+                let points = load_points(points)?;
+                targets.mark_replaceable(points.all().iter().map(|p| p.target.as_str()));
+            }
+            let text = args.get(3).map_or("", String::as_str);
+            let mut lines: Vec<&str> = targets
+                .open()
+                .map(|t| t.path.as_str())
+                .filter(|path| inject::point_domain(path) == args[2] && path.contains(text))
+                .collect();
+            lines.sort_unstable();
+            Ok(lines.join("\n") + "\n")
+        }
+        _ => Err("usage: sapi-surface summary SURFACE.json | compare A.json B.json [A_NAME B_NAME] | inject-report POINTS.json BUILD_NAME | inject-list POINTS.json DOMAIN | inject-rows POINTS.json NAME[:head|return|replace]... | mixin-report INTERNALS.json POINTS.json BUILD_NAME | mixin-list INTERNALS.json DOMAIN [TEXT [POINTS.json]] | gen-spec STARLING.json SUNRISE.json ROOT STARLING_NAME SUNRISE_NAME".to_owned()),
     }
 }
 

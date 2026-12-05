@@ -26,6 +26,23 @@ The checks refuse an unknown point, a point the API refuses, a `return` listener
 after its body, and a `replace` whose return value the API cannot carry. Rows carry no `hash`, so they follow the
 catalog of the build the mod is compiled against, as Starling documents for an absent pin.
 
+## Mixin targets: the deeper layer
+
+A `[[native.mixin]]` row changes one game function from inside: its start, its return value, one call in its body,
+or the whole body (`OVERWRITE`, one mod per function). [mixin-targets.md](mixin-targets.md) lists, computed from the
+game's `internals.json`, how many functions can take one by Starling's documented rules: 13,073 of 15,583 in
+v0.9.0, 5,556 of them also with a listener point.
+
+`sapi-surface` adds `mixin-report` and `mixin-list`. The rules are applied to the signature text, so a body that
+declares a `static` or uses a location macro, or an `#[inline(always)]` function, is only caught by the game's own
+build, which names the function.
+
+**Where the limit is.** Only functions in the game crate (`horizon_client`) take a mixin freely. A function in a
+crate below it needs the game's `#[replaceable]` marker, and v0.9.0 marks 44. The render crate
+(`horizon_client_render`: the mesher, `gfx`, particles, camera, fog) has 902 functions and 18 are marked; the
+client library has 681 and 20 are marked. A mod that wants to change meshing or chunk streaming cannot, until
+Starling marks those functions. That is a change in the game's source, not something SAPI can add from outside.
+
 ## What is not done
 
 - **Listener glue.** The listener functions take `mod_points::<Name>Args`, which only exists after the game's SDK
