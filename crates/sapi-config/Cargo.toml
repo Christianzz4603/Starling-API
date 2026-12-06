@@ -1,0 +1,12 @@
+[package]
+name = "sapi-config"
+description = "Typed mod settings: a schema with defaults and ranges, a forgiving text loader and a stable writer."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true

@@ -16,6 +16,10 @@ Early code. What exists and is tested:
   export identically with plain-value arguments. Block positions, entity and player references, hands and dimensions are carried as
   SAPI's own types (`BlockPos`, `EntityId`, `PlayerId`, `Hand`, `Dimension`). See [docs/portable-hooks.md](docs/portable-hooks.md) for the list and for
   why the rest are not covered yet.
+- `sapi-core` also holds `Identifier` (`namespace:path` names). Four more backend-neutral crates, each tested and none connected to a
+  game yet (connecting them needs a built game SDK): `sapi-registry` (frozen registries keyed by `Identifier`), `sapi-commands`
+  (command trees with typed arguments and permission levels), `sapi-network` (packet codec and channel router in Minecraft's wire
+  format) and `sapi-config` (typed settings with defaults, limits and a forgiving text loader).
 - `sapi-surface`: reads the games' API exports and computes the coverage numbers and the spec.
 - Injection points: Starling can also listen at engine functions the game does not name as hooks (5,556 in v0.9.0).
   `sapi-surface` reads a build's `points.json`, groups the points by domain, checks a mod's requests by Starling's own
