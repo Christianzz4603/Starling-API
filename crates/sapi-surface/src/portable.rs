@@ -134,7 +134,12 @@ impl Spec {
     /// Builds a spec from a finished search.
     #[must_use]
     pub fn new(a: &str, b: &str, portable: Portable) -> Self {
-        Self { a: a.to_owned(), b: b.to_owned(), report: portable.report, hooks: portable.hooks }
+        Self {
+            a: a.to_owned(),
+            b: b.to_owned(),
+            report: portable.report,
+            hooks: portable.hooks,
+        }
     }
 
     /// The spec's text: a short header, then one hook per line so a change shows in a diff.
@@ -150,7 +155,11 @@ impl Spec {
             serde_json::to_string(&self.b).expect("string"),
             serde_json::to_string(&self.report).expect("report")
         );
-        let lines: Vec<String> = self.hooks.iter().map(|h| serde_json::to_string(h).expect("hook")).collect();
+        let lines: Vec<String> = self
+            .hooks
+            .iter()
+            .map(|h| serde_json::to_string(h).expect("hook"))
+            .collect();
         text.push_str(&lines.join(",\n"));
         text.push_str("\n]}\n");
         text
@@ -168,12 +177,16 @@ impl Spec {
     /// The hooks and the report, as the generators take them.
     #[must_use]
     pub fn portable(&self) -> Portable {
-        Portable { hooks: self.hooks.clone(), report: self.report.clone() }
+        Portable {
+            hooks: self.hooks.clone(),
+            report: self.report.clone(),
+        }
     }
 }
 
 const PRIMITIVES: [&str; 15] = [
-    "bool", "char", "i8", "i16", "i32", "i64", "i128", "isize", "u8", "u16", "u32", "u64", "u128", "usize", "f32",
+    "bool", "char", "i8", "i16", "i32", "i64", "i128", "isize", "u8", "u16", "u32", "u64", "u128",
+    "usize", "f32",
 ];
 
 fn is_primitive(ty: &str) -> bool {
@@ -184,31 +197,39 @@ fn is_array(ty: &str) -> bool {
     let Some(body) = ty.strip_prefix('[').and_then(|t| t.strip_suffix(']')) else {
         return false;
     };
-    body.split_once("; ")
-        .is_some_and(|(element, count)| is_primitive(element) && count.chars().all(|c| c.is_ascii_digit()))
+    body.split_once("; ").is_some_and(|(element, count)| {
+        is_primitive(element) && count.chars().all(|c| c.is_ascii_digit())
+    })
 }
 
 /// Plain `Copy` values SAPI carries as they are: primitives, arrays of them, and an `Option` of one.
 fn is_value(ty: &str) -> bool {
     let plain = |t: &str| is_primitive(t) || is_array(t);
-    plain(ty) || ty.strip_prefix("Option<").and_then(|t| t.strip_suffix('>')).is_some_and(plain)
+    plain(ty)
+        || ty
+            .strip_prefix("Option<")
+            .and_then(|t| t.strip_suffix('>'))
+            .is_some_and(plain)
 }
 
 /// The pieces of a `Hooks` trait method signature SAPI needs.
-struct Shape {
-    host: String,
-    event: String,
-    event_lifetime: bool,
-    returns_flow: bool,
-    returns_nothing: bool,
+pub(crate) struct Shape {
+    pub(crate) host: String,
+    pub(crate) event: String,
+    pub(crate) event_lifetime: bool,
+    pub(crate) returns_flow: bool,
+    pub(crate) returns_nothing: bool,
 }
 
-fn parse_signature(signature: &str) -> Option<Shape> {
+pub(crate) fn parse_signature(signature: &str) -> Option<Shape> {
     let open = signature.find("(&self, _: ")?;
     let rest = &signature[open + "(&self, _: ".len()..];
     let (host, rest) = rest.split_once(", _: &mut ")?;
     let (event_part, tail) = rest.split_once(')')?;
-    let event: String = event_part.chars().take_while(|c| c.is_ascii_alphanumeric() || *c == '_').collect();
+    let event: String = event_part
+        .chars()
+        .take_while(|c| c.is_ascii_alphanumeric() || *c == '_')
+        .collect();
     let after_event = &event_part[event.len()..];
     let event_lifetime = match after_event {
         "" => false,
@@ -228,13 +249,24 @@ fn parse_signature(signature: &str) -> Option<Shape> {
 fn host_is_supported(host: &str) -> bool {
     matches!(
         host,
-        "&mut dyn ServerHost" | "&mut dyn ClientHost" | "&dyn ClientHost" | "&dyn ServerHost" | "&dyn LevelHost" | "&mut dyn LevelHost"
+        "&mut dyn ServerHost"
+            | "&mut dyn ClientHost"
+            | "&dyn ClientHost"
+            | "&dyn ServerHost"
+            | "&dyn LevelHost"
+            | "&mut dyn LevelHost"
     )
 }
 
 /// Game types SAPI carries as its own types, because both games define them the same way and the
 /// generated code converts them: see `generate::carried`.
-pub const CARRIED: [&str; 5] = ["BlockPos", "EntityRef", "PlayerRef", "Hand", "LevelDimension"];
+pub const CARRIED: [&str; 5] = [
+    "BlockPos",
+    "EntityRef",
+    "PlayerRef",
+    "Hand",
+    "LevelDimension",
+];
 
 fn classify(arguments: &[(String, String)], kind: Kind) -> Option<Vec<Arg>> {
     let mut args = Vec::new();
@@ -248,13 +280,22 @@ fn classify(arguments: &[(String, String)], kind: Kind) -> Option<Vec<Arg>> {
             if !is_value(inner) {
                 return None;
             }
-            args.push(Arg::Output { name: name.clone(), ty: inner.to_owned() });
+            args.push(Arg::Output {
+                name: name.clone(),
+                ty: inner.to_owned(),
+            });
         } else if CARRIED.contains(&ty.as_str()) {
-            args.push(Arg::Input { name: name.clone(), ty: ty.clone() });
+            args.push(Arg::Input {
+                name: name.clone(),
+                ty: ty.clone(),
+            });
         } else if ty == "&'a str" {
             args.push(Arg::Text { name: name.clone() });
         } else if is_value(ty) {
-            args.push(Arg::Input { name: name.clone(), ty: ty.clone() });
+            args.push(Arg::Input {
+                name: name.clone(),
+                ty: ty.clone(),
+            });
         } else {
             return None;
         }
@@ -269,10 +310,15 @@ pub fn portable_hooks(a: &Surface, b: &Surface, skip: &[&str]) -> Portable {
     let mut out = Portable::default();
     for item in a.items().filter(|i| i.kind == "hook") {
         let name = item.id.strip_prefix("hook:").unwrap_or(&item.id);
-        let Some(other) = b.get(&item.id) else { continue };
+        let Some(other) = b.get(&item.id) else {
+            continue;
+        };
         out.report.in_both += 1;
         let method = format!("method:Hooks::{name}");
-        let (sig_a, sig_b) = (a.get(&method).and_then(|m| m.signature.as_deref()), b.get(&method).and_then(|m| m.signature.as_deref()));
+        let (sig_a, sig_b) = (
+            a.get(&method).and_then(|m| m.signature.as_deref()),
+            b.get(&method).and_then(|m| m.signature.as_deref()),
+        );
         // The contract hash does not cover the argument list, and the games do rename event
         // fields under an equal hash, so the arguments, side and contract are compared too.
         let same_contract = item.hash == other.hash
@@ -347,24 +393,61 @@ mod tests {
         let found = portable_hooks(&a, &a, &[]);
         assert_eq!(found.hooks.len(), 1);
         let hook = &found.hooks[0];
-        assert_eq!((hook.name.as_str(), hook.kind, hook.event.as_str(), hook.event_lifetime), ("h", Kind::Listen, "HEvent", true));
+        assert_eq!(
+            (
+                hook.name.as_str(),
+                hook.kind,
+                hook.event.as_str(),
+                hook.event_lifetime
+            ),
+            ("h", Kind::Listen, "HEvent", true)
+        );
         assert_eq!(hook.host, "&mut dyn ServerHost");
-        assert_eq!(hook.args[1], Arg::Text { name: "who".to_owned() });
-        assert_eq!(hook.args[2], Arg::Output { name: "out".to_owned(), ty: "Option<u32>".to_owned() });
+        assert_eq!(
+            hook.args[1],
+            Arg::Text {
+                name: "who".to_owned()
+            }
+        );
+        assert_eq!(
+            hook.args[2],
+            Arg::Output {
+                name: "out".to_owned(),
+                ty: "Option<u32>".to_owned()
+            }
+        );
     }
 
     #[test]
     fn a_different_hash_or_signature_is_not_portable() {
         let a = export("1", LISTEN, LISTEN_SIG);
-        assert_eq!(portable_hooks(&a, &export("2", LISTEN, LISTEN_SIG), &[]).report.differs, 1);
+        assert_eq!(
+            portable_hooks(&a, &export("2", LISTEN, LISTEN_SIG), &[])
+                .report
+                .differs,
+            1
+        );
         let other_sig = "fn h(&self, _: &mut dyn ServerHost, _: &mut HEvent)";
-        assert_eq!(portable_hooks(&a, &export("1", LISTEN, other_sig), &[]).report.differs, 1);
+        assert_eq!(
+            portable_hooks(&a, &export("1", LISTEN, other_sig), &[])
+                .report
+                .differs,
+            1
+        );
     }
 
     #[test]
     fn renamed_arguments_under_an_equal_hash_are_not_portable() {
-        let a = export("1", r#""contract":"listen","arguments":[{"name":"kind","type":"&'a str"}]"#, LISTEN_SIG);
-        let b = export("1", r#""contract":"listen","arguments":[{"name":"entity_kind","type":"&'a str"}]"#, LISTEN_SIG);
+        let a = export(
+            "1",
+            r#""contract":"listen","arguments":[{"name":"kind","type":"&'a str"}]"#,
+            LISTEN_SIG,
+        );
+        let b = export(
+            "1",
+            r#""contract":"listen","arguments":[{"name":"entity_kind","type":"&'a str"}]"#,
+            LISTEN_SIG,
+        );
         let found = portable_hooks(&a, &b, &[]);
         assert!(found.hooks.is_empty());
         assert_eq!(found.report.differs, 1);
@@ -376,7 +459,12 @@ mod tests {
         let g = export("1", game, LISTEN_SIG);
         assert_eq!(portable_hooks(&g, &g, &[]).report.game_types, 1);
         let collect = export("1", r#""contract":"collect","arguments":[]"#, LISTEN_SIG);
-        assert_eq!(portable_hooks(&collect, &collect, &[]).report.collect_or_replace, 1);
+        assert_eq!(
+            portable_hooks(&collect, &collect, &[])
+                .report
+                .collect_or_replace,
+            1
+        );
     }
 
     #[test]
@@ -386,7 +474,13 @@ mod tests {
         let a = export("1", ok, sig);
         let found = portable_hooks(&a, &a, &[]);
         assert_eq!(found.hooks[0].kind, Kind::Cancel);
-        assert_eq!(found.hooks[0].args, [Arg::Input { name: "id".to_owned(), ty: "u32".to_owned() }]);
+        assert_eq!(
+            found.hooks[0].args,
+            [Arg::Input {
+                name: "id".to_owned(),
+                ty: "u32".to_owned()
+            }]
+        );
         assert!(!found.hooks[0].event_lifetime);
         // A cancel hook with no `cancelled` argument is not understood, so it is left out.
         let no_flag = export("1", r#""contract":"cancel","arguments":[]"#, sig);
@@ -396,7 +490,8 @@ mod tests {
     #[test]
     fn a_level_hosted_hook_is_portable() {
         let sig = "fn h(&self, _: &dyn LevelHost, _: &mut HEvent)";
-        let level = r#""contract":"listen","arguments":[{"name":"dimension","type":"LevelDimension"}]"#;
+        let level =
+            r#""contract":"listen","arguments":[{"name":"dimension","type":"LevelDimension"}]"#;
         let a = export("1", level, sig);
         let found = portable_hooks(&a, &a, &[]);
         assert_eq!(found.hooks.len(), 1);
@@ -409,7 +504,13 @@ mod tests {
     #[test]
     fn an_answer_array_written_without_a_space_is_understood() {
         let args = [("target".to_owned(), "&'a mut[f64; 3]".to_owned())];
-        assert_eq!(classify(&args, Kind::Listen), Some(vec![Arg::Output { name: "target".to_owned(), ty: "[f64; 3]".to_owned() }]));
+        assert_eq!(
+            classify(&args, Kind::Listen),
+            Some(vec![Arg::Output {
+                name: "target".to_owned(),
+                ty: "[f64; 3]".to_owned()
+            }])
+        );
     }
 
     #[test]
@@ -423,7 +524,10 @@ mod tests {
             ("c".to_owned(), "Option<BlockPos>".to_owned()),
         ];
         assert_eq!(classify(&args[..5], Kind::Listen).map(|a| a.len()), Some(5));
-        assert!(classify(&args[5..], Kind::Listen).is_none(), "only a plain value of a carried type is carried");
+        assert!(
+            classify(&args[5..], Kind::Listen).is_none(),
+            "only a plain value of a carried type is carried"
+        );
     }
 
     #[test]
@@ -431,7 +535,11 @@ mod tests {
         let a = export("1", LISTEN, LISTEN_SIG);
         let spec = Spec::new("A", "B", portable_hooks(&a, &a, &[]));
         let text = spec.to_text();
-        assert_eq!(text.lines().count(), 3, "a header line, one line per hook, and a footer");
+        assert_eq!(
+            text.lines().count(),
+            3,
+            "a header line, one line per hook, and a footer"
+        );
         assert_eq!(Spec::from_text(&text).unwrap(), spec);
         assert!(Spec::from_text("{}").is_err());
     }
@@ -441,6 +549,12 @@ mod tests {
         let a = export("1", LISTEN, LISTEN_SIG);
         let found = portable_hooks(&a, &a, &["h"]);
         assert!(found.hooks.is_empty());
-        assert_eq!(found.report, Report { in_both: 1, ..Report::default() });
+        assert_eq!(
+            found.report,
+            Report {
+                in_both: 1,
+                ..Report::default()
+            }
+        );
     }
 }
