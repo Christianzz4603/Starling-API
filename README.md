@@ -23,8 +23,8 @@ Early code. What exists and is tested:
 - `sapi-surface`: reads the games' API exports and computes the coverage numbers and the spec.
 - Injection points: Starling can also listen at engine functions the game does not name as hooks (5,556 in v0.9.0).
   `sapi-surface` reads a build's `points.json`, groups the points by domain, checks a mod's requests by Starling's own
-  rules and writes the `[[inject]]` rows. Listener glue that routes them to SAPI events is **not built yet**, because it
-  needs a staged game SDK. `mixin-report` does the same for the functions a native mod can change from inside (13,073 in v0.9.0). See
+  rules and writes the `[[inject]]` rows. `sapi-surface inject-glue` and `sapi_starling::inject` route head and return points to SAPI events
+  (compiled against Starling's real point types, **not yet run inside a game**; `replace` is not offered). `mixin-report` does the same for the functions a native mod can change from inside (13,073 in v0.9.0). See
   [docs/injection.md](docs/injection.md), [docs/inject-points.md](docs/inject-points.md) and [docs/mixin-targets.md](docs/mixin-targets.md).
 
 Not there yet: hooks that pass other game types (block states, items, chunks), hooks that collect or replace values, world and
