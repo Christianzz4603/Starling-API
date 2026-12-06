@@ -7,6 +7,7 @@
 //! sapi-surface inject-report POINTS.json BUILD_NAME
 //! sapi-surface inject-list POINTS.json DOMAIN
 //! sapi-surface inject-rows POINTS.json NAME[:head|return|replace]...
+//! sapi-surface inject-glue POINTS.json NAME[:head|return]...
 //! sapi-surface mixin-report INTERNALS.json POINTS.json BUILD_NAME
 //! sapi-surface mixin-list INTERNALS.json DOMAIN [TEXT [POINTS.json]]
 //! ```
@@ -88,6 +89,11 @@ fn run(args: &[String]) -> Result<String, String> {
             let rows = inject::select(&catalog, &requests).map_err(|e| e.to_string())?;
             Ok(rows.iter().map(inject::Row::toml).collect::<Vec<_>>().join("\n"))
         }
+        Some("inject-glue") if args.len() >= 3 => {
+            let catalog = load_points(&args[1])?;
+            let requests = args[2..].iter().map(|r| inject::Request::parse(r)).collect::<Result<Vec<_>, _>>().map_err(|e| e.to_string())?;
+            inject::glue(&catalog, &requests).map_err(|e| e.to_string())
+        }
         Some("mixin-report") if args.len() == 4 => {
             let targets = load_internals(&args[1])?;
             let points = load_points(&args[2])?;
@@ -108,7 +114,7 @@ fn run(args: &[String]) -> Result<String, String> {
             lines.sort_unstable();
             Ok(lines.join("\n") + "\n")
         }
-        _ => Err("usage: sapi-surface summary SURFACE.json | compare A.json B.json [A_NAME B_NAME] | inject-report POINTS.json BUILD_NAME | inject-list POINTS.json DOMAIN | inject-rows POINTS.json NAME[:head|return|replace]... | mixin-report INTERNALS.json POINTS.json BUILD_NAME | mixin-list INTERNALS.json DOMAIN [TEXT [POINTS.json]] | gen-spec STARLING.json SUNRISE.json ROOT STARLING_NAME SUNRISE_NAME".to_owned()),
+        _ => Err("usage: sapi-surface summary SURFACE.json | compare A.json B.json [A_NAME B_NAME] | inject-report POINTS.json BUILD_NAME | inject-list POINTS.json DOMAIN | inject-rows POINTS.json NAME[:head|return|replace]... | inject-glue POINTS.json NAME[:head|return]... | mixin-report INTERNALS.json POINTS.json BUILD_NAME | mixin-list INTERNALS.json DOMAIN [TEXT [POINTS.json]] | gen-spec STARLING.json SUNRISE.json ROOT STARLING_NAME SUNRISE_NAME".to_owned()),
     }
 }
 
