@@ -28,7 +28,7 @@ Early code. What exists and is tested:
   [docs/injection.md](docs/injection.md), [docs/inject-points.md](docs/inject-points.md) and [docs/mixin-targets.md](docs/mixin-targets.md).
 
 Not there yet: hooks that pass other game types (block states, items, chunks), hooks that collect or replace values, world and
-host access, registries, commands, rendering and networking. They are tracked in the coverage docs, not claimed.
+host access, rendering, and connecting the registry, command, network and config crates to a game. They are tracked in the coverage docs, not claimed.
 
 ## Using it
 
