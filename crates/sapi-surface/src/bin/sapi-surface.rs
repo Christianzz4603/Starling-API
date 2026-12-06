@@ -8,6 +8,7 @@
 //! sapi-surface inject-list POINTS.json DOMAIN
 //! sapi-surface inject-rows POINTS.json NAME[:head|return|replace]...
 //! sapi-surface inject-glue POINTS.json NAME[:head|return]...
+//! sapi-surface gen-native STARLING.json ROOT GAME_NAME
 //! sapi-surface mixin-report INTERNALS.json POINTS.json BUILD_NAME
 //! sapi-surface mixin-list INTERNALS.json DOMAIN [TEXT [POINTS.json]]
 //! ```
@@ -15,6 +16,7 @@
 use sapi_surface::generate::{self, LIFECYCLE_HOOKS};
 use sapi_surface::inject;
 use sapi_surface::mixin;
+use sapi_surface::native;
 use sapi_surface::portable::{portable_hooks, Spec};
 use sapi_surface::{compare, Surface};
 use std::process::ExitCode;
@@ -94,6 +96,26 @@ fn run(args: &[String]) -> Result<String, String> {
             let requests = args[2..].iter().map(|r| inject::Request::parse(r)).collect::<Result<Vec<_>, _>>().map_err(|e| e.to_string())?;
             inject::glue(&catalog, &requests).map_err(|e| e.to_string())
         }
+        Some("gen-native") if args.len() == 4 => {
+            let surface = load(&args[1])?;
+            let root = std::path::Path::new(&args[2]);
+            let portable_path = root.join("spec/portable-hooks.json");
+            let text = std::fs::read_to_string(&portable_path).map_err(|e| format!("{}: {e}", portable_path.display()))?;
+            let portable = Spec::from_text(&text).map_err(|e| e.to_string())?;
+            let mut skip: Vec<&str> = LIFECYCLE_HOOKS.to_vec();
+            skip.extend(portable.hooks.iter().map(|h| h.name.as_str()));
+            let spec = native::native_hooks(&args[3], &surface, &skip);
+            let write = |path: &str, text: String| -> Result<(), String> {
+                let target = root.join(path);
+                if let Some(dir) = target.parent() {
+                    std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+                }
+                std::fs::write(&target, text).map_err(|e| format!("{}: {e}", target.display()))
+            };
+            write("spec/starling-native-hooks.json", spec.to_text())?;
+            write("docs/native-hooks.md", native::coverage_doc(&spec))?;
+            Ok(format!("{} native hooks written ({:?})\n", spec.hooks.len(), spec.report))
+        }
         Some("mixin-report") if args.len() == 4 => {
             let targets = load_internals(&args[1])?;
             let points = load_points(&args[2])?;
@@ -114,7 +136,7 @@ fn run(args: &[String]) -> Result<String, String> {
             lines.sort_unstable();
             Ok(lines.join("\n") + "\n")
         }
-        _ => Err("usage: sapi-surface summary SURFACE.json | compare A.json B.json [A_NAME B_NAME] | inject-report POINTS.json BUILD_NAME | inject-list POINTS.json DOMAIN | inject-rows POINTS.json NAME[:head|return|replace]... | inject-glue POINTS.json NAME[:head|return]... | mixin-report INTERNALS.json POINTS.json BUILD_NAME | mixin-list INTERNALS.json DOMAIN [TEXT [POINTS.json]] | gen-spec STARLING.json SUNRISE.json ROOT STARLING_NAME SUNRISE_NAME".to_owned()),
+        _ => Err("usage: sapi-surface summary SURFACE.json | compare A.json B.json [A_NAME B_NAME] | inject-report POINTS.json BUILD_NAME | inject-list POINTS.json DOMAIN | inject-rows POINTS.json NAME[:head|return|replace]... | inject-glue POINTS.json NAME[:head|return]... | gen-native STARLING.json ROOT GAME_NAME | mixin-report INTERNALS.json POINTS.json BUILD_NAME | mixin-list INTERNALS.json DOMAIN [TEXT [POINTS.json]] | gen-spec STARLING.json SUNRISE.json ROOT STARLING_NAME SUNRISE_NAME".to_owned()),
     }
 }
 
