@@ -1,0 +1,9 @@
+[workspace]
+[package]
+name = "probe2"
+version = "0.0.0"
+edition = "2021"
+[dependencies]
+horizon-mod-points = { path = "STAGE/crates/horizon-mod-points" }
+horizon-mod-api = { path = "STAGE/crates/horizon-mod-api" }
+sapi-starling = { path = "../.." }

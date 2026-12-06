@@ -24,13 +24,15 @@
 //! sapi_starling::mod_entry!(init, hooks: [client_tick_pre, animal_tame]);
 //! ```
 
+pub mod inject;
+
 include!(concat!(env!("OUT_DIR"), "/hook_macros.rs"));
 
 pub use sapi_core as core;
 pub use sapi_events as events;
 pub use sapi_runtime::{
-    client_tick_post, client_tick_pre, hooks, install, lifecycle, player_logged_in, player_logged_out,
-    server_started, server_starting, server_stopping, InstallError,
+    client_tick_post, client_tick_pre, hooks, install, lifecycle, player_logged_in,
+    player_logged_out, server_started, server_starting, server_stopping, InstallError,
 };
 
 /// Writes the mod's one `impl Hooks` and wires Starling's hooks to SAPI's events.
