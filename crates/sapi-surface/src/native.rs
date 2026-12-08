@@ -126,14 +126,26 @@ impl NativeSpec {
     }
 }
 
-/// Whether a host parameter is a trait object behind a reference, which a listener can borrow.
-fn host_is_object(host: &str) -> bool {
+/// The by-value hosts that carry the active side's host: the game's own enums that borrow a
+/// server or client host for the call.
+const SIDE_HOSTS: [&str; 2] = ["HostSide", "LevelSide"];
+
+fn is_ident(name: &str) -> bool {
+    !name.is_empty() && name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
+}
+
+/// Whether a host parameter is one a listener can be given: a trait object behind a reference, a
+/// shared reference to one of the game's own types (such as `&RegistrationContext`), or one of the
+/// side enums by value.
+fn host_is_supported(host: &str) -> bool {
+    if SIDE_HOSTS.contains(&host) {
+        return true;
+    }
     let rest = host
         .strip_prefix("&mut dyn ")
-        .or_else(|| host.strip_prefix("&dyn "));
-    rest.is_some_and(|name| {
-        !name.is_empty() && name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
-    })
+        .or_else(|| host.strip_prefix("&dyn "))
+        .or_else(|| host.strip_prefix('&'));
+    rest.is_some_and(|name| is_ident(name) && name != "dyn")
 }
 
 /// What [`offer`] decided about one hook.
@@ -153,7 +165,7 @@ const VALUE_OUTPUTS: [&str; 3] = ["bool", "f32", "i32"];
 /// Decides whether one hook with a `Hooks` method can be forwarded, and how. Everything is read
 /// from the export: the method's host and return, the hook's arguments and its `output`.
 fn offer(name: &str, item: &Item, contract: &str, shape: Shape) -> Offer {
-    if !host_is_object(&shape.host) {
+    if !host_is_supported(&shape.host) {
         return Offer::OtherShape;
     }
     let flagged = item
@@ -365,6 +377,10 @@ fn is_mut_ref(ty: &str) -> bool {
 
 /// The host as a field type with the view's lifetime.
 fn host_field(host: &str) -> String {
+    if SIDE_HOSTS.contains(&host) {
+        // The side enums borrow the host for the call, so the view carries the borrow's lifetime.
+        return format!("{}<'a>", qualify(host));
+    }
     let rest = host.trim_start_matches('&');
     let (mutable, object) = match rest.strip_prefix("mut ") {
         Some(object) => ("mut ", object),
@@ -464,8 +480,15 @@ pub fn method(hook: &NativeHook) -> String {
         after.push_str("answer = view.answer; ");
         tail.push_str("answer");
     }
+    // `HostSide` is invariant in its lifetime, so the view gets a reborrow of it, which can be as
+    // short as the event's borrows; the other hosts are plain references and are moved in.
+    let (host_mut, host_value) = if hook.host == "HostSide" {
+        ("mut ", "host.reborrow()")
+    } else {
+        ("", "host")
+    };
     format!(
-        "{attribute}fn {name}(&self, host: {host_ty}, event: &mut ::mod_api::{event}{life}){ret} {{ {before}if let Some(bus) = <sapi_hooks::{p} as $crate::inject::Point>::slot().get() {{ let mut view = sapi_hooks::{p}View {{ host, {fields}{cancel_in}}}; bus.dispatch(&mut view); {after}}} {tail} }}",
+        "{attribute}fn {name}(&self, {host_mut}host: {host_ty}, event: &mut ::mod_api::{event}{life}){ret} {{ {before}if let Some(bus) = <sapi_hooks::{p} as $crate::inject::Point>::slot().get() {{ let mut view = sapi_hooks::{p}View {{ host: {host_value}, {fields}{cancel_in}}}; bus.dispatch(&mut view); {after}}} {tail} }}",
         name = hook.name,
         event = hook.event,
     )
@@ -489,6 +512,8 @@ pub fn coverage_doc(spec: &NativeSpec) -> String {
          game's event after the listeners ran. A `replace` hook's view has `answer: Option<T>`, `None` at first: set it with\n\
          `Some(..)` and it is what the game's method returns; leave it `None` and the game does what it does without a mod.\n\
          Listeners run highest priority first, so a later one sees and may overwrite an earlier one's output or answer.\n\n\
+         **Hosts.** `host` is what the game hands the method: a `&dyn`/`&mut dyn` host, `&RegistrationContext` (startup\n\
+         hooks), or `HostSide` / `LevelSide` (the side's host, as the game's own enum, reborrowed for the view).\n\n\
          **What was checked.** A mod that lists all of these hooks compiles against the real Starling v0.9.0 SDK as a\n\
          `Hooks` impl, and a test installs listeners that use each kind of argument and output. No hook has been fired by a\n\
          running game, and the method that forwards each one has not been run.\n\n\
@@ -681,8 +706,19 @@ mod tests {
         let mut h = hook(false);
         h.host = "&mut dyn ServerHost".into();
         assert!(items(&h).contains("pub host: &'a mut dyn ::mod_api::ServerHost,"));
-        assert!(host_is_object("&mut dyn ServerHost") && host_is_object("&dyn LevelHost"));
-        assert!(!host_is_object("HostSide") && !host_is_object("&RegistrationContext"));
+        assert!(host_is_supported("&mut dyn ServerHost") && host_is_supported("&dyn LevelHost"));
+        assert!(!host_is_supported("&mut Vec<u8>") && !host_is_supported("&dyn"));
+    }
+
+    #[test]
+    fn a_side_host_is_carried_by_value_and_a_context_by_reference() {
+        let mut h = hook(false);
+        h.host = "HostSide".into();
+        assert!(items(&h).contains("pub host: ::mod_api::HostSide<'a>,"), "{}", items(&h));
+        assert!(method(&h).contains("host: ::mod_api::HostSide,"), "{}", method(&h));
+        h.host = "&RegistrationContext".into();
+        assert!(items(&h).contains("pub host: &'a ::mod_api::RegistrationContext,"));
+        assert!(host_is_supported("LevelSide") && host_is_supported("&RegistrationContext"));
     }
 
     #[test]

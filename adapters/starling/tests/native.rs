@@ -56,6 +56,15 @@ fn init(_: &mut LifecycleBuilder) {
         b.on::<sapi_hooks::PrepareItemCraft>(Options::default(), |e| {
             let _: &mut Option<::mod_api::item::item_stack::ItemStack> = &mut e.answer;
         });
+        // A hook whose host is the side enum, passed by value, and one whose host is the
+        // registration context, a shared reference to a game type.
+        b.on::<sapi_hooks::AddPackFinders>(Options::default(), |e| {
+            let _: &::mod_api::HostSide<'_> = &e.host;
+        });
+        b.on::<sapi_hooks::BakeModelLoader>(Options::default(), |e| {
+            let _: &::mod_api::RegistrationContext = e.host;
+            let _: &mut Vec<::mod_api::ModelLoaderQuad> = &mut *e.quads;
+        });
     })
     .expect("first install");
 }
@@ -64,7 +73,8 @@ sapi_starling::mod_entry!(
     init,
     hooks: [
         block_fade, crop_grow_pre, entity_place, add_attribute_tooltips, client_resources_reloaded,
-        entity_tick_listened, loot_drops, player_name_format, can_eat, zoom, prepare_item_craft
+        entity_tick_listened, loot_drops, player_name_format, can_eat, zoom, prepare_item_craft,
+        add_pack_finders, bake_model_loader
     ]
 );
 
