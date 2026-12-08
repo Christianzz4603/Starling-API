@@ -31,13 +31,41 @@ fn init(_: &mut LifecycleBuilder) {
         });
         // No arguments.
         b.on::<sapi_hooks::ClientResourcesReloaded>(Options::default(), |_| {});
+        // A collect hook whose output is a plain value: lent as a mutable borrow, written back.
+        b.on::<sapi_hooks::EntityTickListened>(Options::default(), |e| {
+            let _: &mut bool = &mut *e.listened;
+            *e.listened = true;
+        });
+        // Collect hooks whose output is the game's own place.
+        b.on::<sapi_hooks::LootDrops>(Options::default(), |e| {
+            let _: &mut Vec<::mod_api::item::item_stack::ItemStack> = &mut *e.drops;
+            e.drops.clear();
+        });
+        b.on::<sapi_hooks::PlayerNameFormat>(Options::default(), |e| {
+            let _: &::mod_api::text::Text = e.username;
+            let _: &mut ::mod_api::text::Text = &mut *e.displayname;
+        });
+        // Replace hooks: the listener sets `answer`, which is the game method's return.
+        b.on::<sapi_hooks::CanEat>(Options::default(), |e| {
+            let _: &mut Option<bool> = &mut e.answer;
+            e.answer = Some(false);
+        });
+        b.on::<sapi_hooks::Zoom>(Options::default(), |e| {
+            let _: &mut Option<::mod_api::Zoom> = &mut e.answer;
+        });
+        b.on::<sapi_hooks::PrepareItemCraft>(Options::default(), |e| {
+            let _: &mut Option<::mod_api::item::item_stack::ItemStack> = &mut e.answer;
+        });
     })
     .expect("first install");
 }
 
 sapi_starling::mod_entry!(
     init,
-    hooks: [block_fade, crop_grow_pre, entity_place, add_attribute_tooltips, client_resources_reloaded]
+    hooks: [
+        block_fade, crop_grow_pre, entity_place, add_attribute_tooltips, client_resources_reloaded,
+        entity_tick_listened, loot_drops, player_name_format, can_eat, zoom, prepare_item_craft
+    ]
 );
 
 fn assert_hooks<T: ::mod_api::Hooks>() {}

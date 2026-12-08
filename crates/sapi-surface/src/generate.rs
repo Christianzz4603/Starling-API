@@ -589,6 +589,8 @@ mod tests {
             event: "ThunderChangeEvent".to_owned(),
             event_lifetime: true,
             args: vec![("thundering".to_owned(), "bool".to_owned())],
+            out: None,
+            answer: None,
         };
         let text = adapter_macros_native(&sample(), &[hook], STARLING, "note");
         assert!(text.contains("pub mod sapi_hooks {"));

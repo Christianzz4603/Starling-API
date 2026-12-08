@@ -6,12 +6,15 @@
 //! values SAPI cannot read, so these hooks are offered *natively*: the listener sees the game's own
 //! types, exactly as the game's export lists them, and the hook is tied to that game.
 //!
-//! Only `listen` and `cancel` hooks are covered. A `collect` or `replace` hook answers through a
-//! return value, which needs its own design, and is counted in [`NativeReport`] instead.
+//! `listen`, `cancel`, `collect` and `replace` hooks are covered when the game has a method for
+//! them on its `Hooks` trait. A collect hook's output is a field of the event: the view lends it
+//! to the listeners and the game reads it back. A replace hook returns `Option<T>`: the view
+//! carries `answer: Option<T>` and its value is the method's return. Hooks the game registers
+//! through its parts instead have no `Hooks` method and are counted in [`NativeReport`].
 //! Nothing here is invented: names, hosts and argument types are read from the game's export.
 
 use crate::portable::{parse_signature, Shape};
-use crate::Surface;
+use crate::{Item, Surface};
 use serde::{Deserialize, Serialize};
 use std::fmt::Write as _;
 
@@ -32,6 +35,31 @@ pub struct NativeHook {
     pub event_lifetime: bool,
     /// The arguments other than `cancelled`, as `(name, type)` with the export's own type text.
     pub args: Vec<(String, String)>,
+    /// For a `collect` hook: the place the listeners fill, as `(name, type)`. The game reads it
+    /// back after they ran. A `&'a mut` type is the game's own place; a plain value (`bool`,
+    /// `i32`, `f32`) reaches the listener as a mutable borrow and is written back afterwards.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub out: Option<(String, String)>,
+    /// For a `replace` hook: the `T` of the `Option<T>` the game's method returns. The listener
+    /// sets it with `answer = Some(..)`; `None` leaves the game's own behaviour.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub answer: Option<String>,
+}
+
+impl NativeHook {
+    /// `listen`, `cancel`, `collect` or `replace`: the game's contract for the hook.
+    #[must_use]
+    pub fn kind(&self) -> &'static str {
+        if self.answer.is_some() {
+            "replace"
+        } else if self.out.is_some() {
+            "collect"
+        } else if self.cancel {
+            "cancel"
+        } else {
+            "listen"
+        }
+    }
 }
 
 /// Why hooks were not offered natively, as counts.
@@ -43,8 +71,13 @@ pub struct NativeReport {
     pub native: usize,
     /// Offered by SAPI's portable or lifecycle hooks instead.
     pub portable: usize,
-    /// Collect or replace hooks, which answer through a return value.
+    /// Collect or replace hooks that are not offered here. Each is also counted in exactly one of
+    /// `no_method` or `other_shape`; this is not a separate reason.
     pub collect_or_replace: usize,
+    /// Hooks with no method on the game's `Hooks` trait. The game registers them through its
+    /// parts (a block, an entity, an item), which is a different mechanism not covered here.
+    #[serde(default)]
+    pub no_method: usize,
     /// The trait method has a host or shape this module does not handle yet.
     pub other_shape: usize,
     /// A cancel hook without a `cancelled` flag, or a flag on a listen hook.
@@ -103,6 +136,94 @@ fn host_is_object(host: &str) -> bool {
     })
 }
 
+/// What [`offer`] decided about one hook.
+enum Offer {
+    /// The hook is offered natively.
+    Hook(NativeHook),
+    /// A cancel hook without a `cancelled` flag, or a flag on another kind of hook.
+    BadCancel,
+    /// A host, return or output this module does not forward.
+    OtherShape,
+}
+
+/// The plain values a collect hook's output may have. They reach the listener as a mutable borrow
+/// of a local that is written back to the game's event once the listeners have run.
+const VALUE_OUTPUTS: [&str; 3] = ["bool", "f32", "i32"];
+
+/// Decides whether one hook with a `Hooks` method can be forwarded, and how. Everything is read
+/// from the export: the method's host and return, the hook's arguments and its `output`.
+fn offer(name: &str, item: &Item, contract: &str, shape: Shape) -> Offer {
+    if !host_is_object(&shape.host) {
+        return Offer::OtherShape;
+    }
+    let flagged = item
+        .arguments
+        .iter()
+        .any(|(n, t)| n == "cancelled" && t == "bool");
+    let mut hook = NativeHook {
+        name: name.to_owned(),
+        side: item.side.clone().unwrap_or_default(),
+        cancel: false,
+        host: shape.host,
+        event: shape.event,
+        event_lifetime: shape.event_lifetime,
+        args: item
+            .arguments
+            .iter()
+            .filter(|(n, _)| n != "cancelled")
+            .cloned()
+            .collect(),
+        out: None,
+        answer: None,
+    };
+    match contract {
+        "listen" => {
+            if !shape.returns_nothing {
+                return Offer::OtherShape;
+            }
+            if flagged {
+                return Offer::BadCancel;
+            }
+        }
+        "cancel" => {
+            if !shape.returns_flow {
+                return Offer::OtherShape;
+            }
+            if !flagged {
+                return Offer::BadCancel;
+            }
+            hook.cancel = true;
+        }
+        "collect" => {
+            let Some((out_name, out_type)) = &item.output else {
+                return Offer::OtherShape;
+            };
+            let place = out_type.starts_with("&'a mut ") || VALUE_OUTPUTS.contains(&out_type.as_str());
+            if !shape.returns_nothing || !place || hook.args.iter().any(|(n, _)| n == out_name) {
+                return Offer::OtherShape;
+            }
+            if flagged {
+                return Offer::BadCancel;
+            }
+            hook.out = Some((out_name.clone(), out_type.clone()));
+        }
+        "replace" => {
+            let Some(inner) = shape.returns_option else {
+                return Offer::OtherShape;
+            };
+            if hook.args.iter().any(|(n, _)| n == "answer") {
+                return Offer::OtherShape;
+            }
+            if flagged {
+                return Offer::BadCancel;
+            }
+            hook.answer = Some(inner);
+        }
+        _ => return Offer::OtherShape,
+    }
+    Offer::Hook(hook)
+}
+
 /// The hooks of `game`'s export that SAPI passes through natively, minus `skip` (the hooks SAPI
 /// already offers under its own names, lifecycle and portable).
 #[must_use]
@@ -118,55 +239,29 @@ pub fn native_hooks(game_name: &str, surface: &Surface, skip: &[&str]) -> Native
             spec.report.portable += 1;
             continue;
         }
-        let cancel = match item.contract.as_deref() {
-            Some("listen") => false,
-            Some("cancel") => true,
-            _ => {
-                spec.report.collect_or_replace += 1;
-                continue;
-            }
-        };
+        let contract = item.contract.as_deref().unwrap_or_default();
+        let answers_by_value = matches!(contract, "collect" | "replace");
         let method = format!("method:Hooks::{name}");
-        let shape: Option<Shape> = surface
+        let Some(signature) = surface
             .get(&method)
             .and_then(|m| m.signature.as_deref())
-            .and_then(parse_signature);
-        let Some(shape) = shape else {
-            spec.report.other_shape += 1;
+        else {
+            spec.report.no_method += 1;
+            spec.report.collect_or_replace += usize::from(answers_by_value);
             continue;
         };
-        let shape_ok = host_is_object(&shape.host)
-            && if cancel {
-                shape.returns_flow
-            } else {
-                shape.returns_nothing
-            };
-        if !shape_ok {
-            spec.report.other_shape += 1;
-            continue;
+        let offered = match parse_signature(signature) {
+            Some(shape) => offer(name, item, contract, shape),
+            None => Offer::OtherShape,
+        };
+        match offered {
+            Offer::Hook(hook) => spec.hooks.push(hook),
+            Offer::BadCancel => spec.report.bad_cancel += 1,
+            Offer::OtherShape => {
+                spec.report.other_shape += 1;
+                spec.report.collect_or_replace += usize::from(answers_by_value);
+            }
         }
-        let has_flag = item
-            .arguments
-            .iter()
-            .any(|(n, t)| n == "cancelled" && t == "bool");
-        if has_flag != cancel {
-            spec.report.bad_cancel += 1;
-            continue;
-        }
-        spec.hooks.push(NativeHook {
-            name: name.to_owned(),
-            side: item.side.clone().unwrap_or_default(),
-            cancel,
-            host: shape.host,
-            event: shape.event,
-            event_lifetime: shape.event_lifetime,
-            args: item
-                .arguments
-                .iter()
-                .filter(|(n, _)| n != "cancelled")
-                .cloned()
-                .collect(),
-        });
     }
     spec.hooks.sort_by(|a, b| a.name.cmp(&b.name));
     spec.report.native = spec.hooks.len();
@@ -297,6 +392,18 @@ pub fn items(hook: &NativeHook) -> String {
     if hook.cancel {
         s.push_str("    pub cancelled: bool,\n");
     }
+    if let Some((name, ty)) = &hook.out {
+        // The game's own place stays as it is; a plain value is lent out as a mutable borrow.
+        let place = if is_mut_ref(ty) {
+            qualify(ty)
+        } else {
+            format!("&'a mut {ty}")
+        };
+        let _ = writeln!(s, "    pub {name}: {place},");
+    }
+    if let Some(inner) = &hook.answer {
+        let _ = writeln!(s, "    pub answer: Option<{}>,", qualify(inner));
+    }
     s.push_str("}\n");
     let _ = writeln!(
         s,
@@ -326,18 +433,37 @@ pub fn method(hook: &NativeHook) -> String {
             let _ = write!(fields, "{name}: event.{name}, ");
         }
     }
-    let (attribute, ret, before, cancel_in, after, tail) = if hook.cancel {
+    let (attribute, mut ret, mut before, mut cancel_in, mut after, mut tail) = if hook.cancel {
         (
             "#[listener(receive_cancelled)] ",
-            " -> ::mod_api::Flow",
-            "let mut cancelled = event.cancelled; ",
-            "cancelled, ",
-            "cancelled = view.cancelled; ",
-            "event.cancelled = cancelled; ::mod_api::Flow::Continue",
+            " -> ::mod_api::Flow".to_owned(),
+            "let mut cancelled = event.cancelled; ".to_owned(),
+            "cancelled, ".to_owned(),
+            "cancelled = view.cancelled; ".to_owned(),
+            "event.cancelled = cancelled; ::mod_api::Flow::Continue".to_owned(),
         )
     } else {
-        ("", "", "", "", "", "")
+        ("", String::new(), String::new(), String::new(), String::new(), String::new())
     };
+    if let Some((out, ty)) = &hook.out {
+        if is_mut_ref(ty) {
+            // The game's own place: reborrow it for the view.
+            let _ = write!(cancel_in, "{out}: &mut *event.{out}, ");
+        } else {
+            // A plain value: lend a local to the listeners and write it back afterwards.
+            let _ = write!(before, "let mut {out} = event.{out}; ");
+            let _ = write!(cancel_in, "{out}: &mut {out}, ");
+            let _ = write!(tail, "event.{out} = {out};");
+        }
+    }
+    if let Some(inner) = &hook.answer {
+        // The listeners set `answer`; it is the method's return, so `None` leaves the game's way.
+        let _ = write!(ret, " -> Option<{}>", qualify(inner));
+        before.push_str("let mut answer = None; ");
+        cancel_in.push_str("answer, ");
+        after.push_str("answer = view.answer; ");
+        tail.push_str("answer");
+    }
     format!(
         "{attribute}fn {name}(&self, host: {host_ty}, event: &mut ::mod_api::{event}{life}){ret} {{ {before}if let Some(bus) = <sapi_hooks::{p} as $crate::inject::Point>::slot().get() {{ let mut view = sapi_hooks::{p}View {{ host, {fields}{cancel_in}}}; bus.dispatch(&mut view); {after}}} {tail} }}",
         name = hook.name,
@@ -358,27 +484,40 @@ pub fn coverage_doc(spec: &NativeSpec) -> String {
          cancel hook. `Copy` values arrive by value, so changing them does not reach the game; `&mut` arguments are the game's\n\
          own places and changing them does; owned values that are not `Copy` arrive as references. A hook that is not listed\n\
          has no marker, so listening to it is a compile error.\n\n\
+         **Collect and replace.** A `collect` hook's output is the last field of the view, named as the game names it: a `&mut`\n\
+         place is the game's own, and a plain value (`bool`, `i32`, `f32`) is a mutable borrow that is written back to the\n\
+         game's event after the listeners ran. A `replace` hook's view has `answer: Option<T>`, `None` at first: set it with\n\
+         `Some(..)` and it is what the game's method returns; leave it `None` and the game does what it does without a mod.\n\
+         Listeners run highest priority first, so a later one sees and may overwrite an earlier one's output or answer.\n\n\
          **What was checked.** A mod that lists all of these hooks compiles against the real Starling v0.9.0 SDK as a\n\
-         `Hooks` impl, and a test installs listeners that use each kind of argument. No hook has been fired by a running\n\
-         game, and the method that forwards each one has not been run.\n\n\
-         | Count | What |\n| ---: | --- |\n| {} | hooks in the game's export |\n| {} | **offered natively** (listen or cancel) |\n\
-         | {} | offered as lifecycle or portable hooks instead |\n| {} | collect or replace hooks (answer through a return value) |\n\
-         | {} | have a host or method shape not handled yet |\n| {} | have an inconsistent cancel flag |\n\n\
+         `Hooks` impl, and a test installs listeners that use each kind of argument and output. No hook has been fired by a\n\
+         running game, and the method that forwards each one has not been run.\n\n\
+         | Count | What |\n| ---: | --- |\n| {} | hooks in the game's export |\n| {} | **offered natively** (listen, cancel, collect or replace) |\n\
+         | {} | offered as lifecycle or portable hooks instead |\n\
+         | {} | have no method on the game's `Hooks` trait: the game registers them through its parts, not covered yet |\n\
+         | {} | have a host or method shape not handled yet |\n| {} | have an inconsistent cancel flag |\n\
+         | {} | collect or replace hooks not offered (already counted in the two rows above) |\n\n\
          | Hook | Side | Kind | Arguments |\n| --- | --- | --- | --- |\n",
-        spec.game, r.hooks, r.native, r.portable, r.collect_or_replace, r.other_shape, r.bad_cancel
+        spec.game, r.hooks, r.native, r.portable, r.no_method, r.other_shape, r.bad_cancel, r.collect_or_replace
     );
     for hook in &spec.hooks {
-        let args: Vec<String> = hook
+        let mut args: Vec<String> = hook
             .args
             .iter()
             .map(|(n, t)| format!("`{n}: {t}`"))
             .collect();
+        // The output or answer comes last, marked so it is not mistaken for an input.
+        match (&hook.out, &hook.answer) {
+            (Some((n, t)), _) => args.push(format!("output `{n}: {t}`")),
+            (None, Some(t)) => args.push(format!("answer `Option<{t}>`")),
+            (None, None) => {}
+        }
         let _ = writeln!(
             s,
             "| `{}` | {} | {} | {} |",
             hook.name,
             hook.side,
-            if hook.cancel { "cancel" } else { "listen" },
+            hook.kind(),
             args.join(", ")
         );
     }
@@ -402,7 +541,62 @@ mod tests {
                 ("stack".into(), "&'a item::item_stack::ItemStack".into()),
                 ("lines".into(), "&'a mut Vec<(text::Text, u32)>".into()),
             ],
+            out: None,
+            answer: None,
         }
+    }
+
+    fn collect(out: (&str, &str)) -> NativeHook {
+        let mut h = hook(false);
+        h.name = "analog_output".into();
+        h.event = "AnalogOutputEvent".into();
+        h.args = vec![("pos".into(), "BlockPos".into())];
+        h.out = Some((out.0.into(), out.1.into()));
+        h
+    }
+
+    fn replace() -> NativeHook {
+        let mut h = hook(false);
+        h.name = "adjacent_path_type".into();
+        h.event = "AdjacentPathTypeEvent".into();
+        h.args = vec![("state".into(), "BlockState".into())];
+        h.answer = Some("PathType".into());
+        h
+    }
+
+    #[test]
+    fn a_collect_value_is_lent_out_and_written_back() {
+        let h = collect(("output", "i32"));
+        let (view, call) = (items(&h), method(&h));
+        assert!(view.contains("pub output: &'a mut i32,"), "{view}");
+        assert!(call.contains("let mut output = event.output; "), "{call}");
+        assert!(call.contains("output: &mut output, "), "{call}");
+        assert!(call.contains("event.output = output;"), "{call}");
+        assert_eq!(h.kind(), "collect");
+    }
+
+    #[test]
+    fn a_collect_place_is_the_games_own_and_is_reborrowed() {
+        let h = collect(("updates", "&'a mut Vec<NeighbourUpdate>"));
+        let (view, call) = (items(&h), method(&h));
+        assert!(
+            view.contains("pub updates: &'a mut Vec<::mod_api::NeighbourUpdate>,"),
+            "{view}"
+        );
+        assert!(call.contains("updates: &mut *event.updates, "), "{call}");
+        assert!(!call.contains("event.updates = "), "{call}");
+    }
+
+    #[test]
+    fn a_replace_hook_returns_what_the_listeners_answer() {
+        let h = replace();
+        let (view, call) = (items(&h), method(&h));
+        assert!(view.contains("pub answer: Option<::mod_api::PathType>,"), "{view}");
+        assert!(call.contains(") -> Option<::mod_api::PathType> {"), "{call}");
+        assert!(call.contains("let mut answer = None; "), "{call}");
+        assert!(call.contains("answer = view.answer; "), "{call}");
+        assert!(call.ends_with("answer }"), "{call}");
+        assert_eq!(h.kind(), "replace");
     }
 
     #[test]

@@ -219,6 +219,8 @@ pub(crate) struct Shape {
     pub(crate) event_lifetime: bool,
     pub(crate) returns_flow: bool,
     pub(crate) returns_nothing: bool,
+    /// The type inside `Option<..>` when the method returns one, as the export writes it.
+    pub(crate) returns_option: Option<String>,
 }
 
 pub(crate) fn parse_signature(signature: &str) -> Option<Shape> {
@@ -243,6 +245,10 @@ pub(crate) fn parse_signature(signature: &str) -> Option<Shape> {
         event_lifetime,
         returns_flow: tail == "-> runtime::Flow",
         returns_nothing: tail.is_empty(),
+        returns_option: tail
+            .strip_prefix("-> Option<")
+            .and_then(|t| t.strip_suffix('>'))
+            .map(str::to_owned),
     })
 }
 

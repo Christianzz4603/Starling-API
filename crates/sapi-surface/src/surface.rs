@@ -24,6 +24,9 @@ pub struct Item {
     /// For hooks only: the hook's arguments, in order, as `(name, Rust type)`. The type is the
     /// text the export records, such as `u128` or `&'a str`.
     pub arguments: Vec<(String, String)>,
+    /// For `collect` hooks only: the place the listeners fill, as `(name, Rust type)`. It is not
+    /// one of `arguments`; the game's event carries it as a field of the same name.
+    pub output: Option<(String, String)>,
 }
 
 /// Why an export could not be read.
@@ -70,6 +73,15 @@ fn arguments_of(map: &serde_json::Map<String, Value>) -> Vec<(String, String)> {
         .collect()
 }
 
+/// A hook's `output` as `(name, type)`, when the export records one with both strings.
+fn output_of(map: &serde_json::Map<String, Value>) -> Option<(String, String)> {
+    let entry = map.get("output")?;
+    Some((
+        entry.get("name")?.as_str()?.to_owned(),
+        entry.get("type")?.as_str()?.to_owned(),
+    ))
+}
+
 /// The items of one game build's export, by id.
 #[derive(Clone, Debug, Default)]
 pub struct Surface {
@@ -113,7 +125,8 @@ impl Surface {
                     let (side, contract) = if kind == "hook" { (text("side"), text("contract")) } else { (None, None) };
                     let signature = text("signature");
                     let arguments = if kind == "hook" { arguments_of(map) } else { Vec::new() };
-                    self.items.insert(id.clone(), Item { id: id.clone(), hash: hash.clone(), kind, side, contract, signature, arguments });
+                    let output = if kind == "hook" { output_of(map) } else { None };
+                    self.items.insert(id.clone(), Item { id: id.clone(), hash: hash.clone(), kind, side, contract, signature, arguments, output });
                 }
                 map.values().for_each(|v| self.walk(v));
             }
@@ -204,6 +217,16 @@ mod tests {
         let text = r#"{"hooks":[{"id":"hook:a","hash":"1","arguments":[{"name":"pos","type":"[i32; 3]"},{"name":"name","type":"&'a str"}]}]}"#;
         let item = Surface::from_json(text).unwrap().get("hook:a").cloned().unwrap();
         assert_eq!(item.arguments, [("pos".to_owned(), "[i32; 3]".to_owned()), ("name".to_owned(), "&'a str".to_owned())]);
+    }
+
+    #[test]
+    fn a_hooks_output_is_kept_apart_from_its_arguments() {
+        let text = r#"{"hooks":[{"id":"hook:a","hash":"1","contract":"collect","arguments":[{"name":"pos","type":"[i32; 3]"}],"output":{"name":"drops","type":"&'a mut Vec<ItemStack>"}},{"id":"hook:b","hash":"2","arguments":[]}]}"#;
+        let surface = Surface::from_json(text).unwrap();
+        let a = surface.get("hook:a").unwrap();
+        assert_eq!(a.output, Some(("drops".to_owned(), "&'a mut Vec<ItemStack>".to_owned())));
+        assert_eq!(a.arguments.len(), 1, "the output is not an argument");
+        assert_eq!(surface.get("hook:b").unwrap().output, None);
     }
 
     #[test]

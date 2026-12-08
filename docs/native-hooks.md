@@ -11,24 +11,32 @@ cancel hook. `Copy` values arrive by value, so changing them does not reach the 
 own places and changing them does; owned values that are not `Copy` arrive as references. A hook that is not listed
 has no marker, so listening to it is a compile error.
 
+**Collect and replace.** A `collect` hook's output is the last field of the view, named as the game names it: a `&mut`
+place is the game's own, and a plain value (`bool`, `i32`, `f32`) is a mutable borrow that is written back to the
+game's event after the listeners ran. A `replace` hook's view has `answer: Option<T>`, `None` at first: set it with
+`Some(..)` and it is what the game's method returns; leave it `None` and the game does what it does without a mod.
+Listeners run highest priority first, so a later one sees and may overwrite an earlier one's output or answer.
+
 **What was checked.** A mod that lists all of these hooks compiles against the real Starling v0.9.0 SDK as a
-`Hooks` impl, and a test installs listeners that use each kind of argument. No hook has been fired by a running
-game, and the method that forwards each one has not been run.
+`Hooks` impl, and a test installs listeners that use each kind of argument and output. No hook has been fired by a
+running game, and the method that forwards each one has not been run.
 
 | Count | What |
 | ---: | --- |
 | 739 | hooks in the game's export |
-| 270 | **offered natively** (listen or cancel) |
+| 313 | **offered natively** (listen, cancel, collect or replace) |
 | 196 | offered as lifecycle or portable hooks instead |
-| 163 | collect or replace hooks (answer through a return value) |
-| 110 | have a host or method shape not handled yet |
+| 144 | have no method on the game's `Hooks` trait: the game registers them through its parts, not covered yet |
+| 86 | have a host or method shape not handled yet |
 | 0 | have an inconsistent cancel flag |
+| 120 | collect or replace hooks not offered (already counted in the two rows above) |
 
 | Hook | Side | Kind | Arguments |
 | --- | --- | --- | --- |
 | `add_attribute_tooltips` | client | listen | `player: Option<u128>`, `player_entity_id: Option<i32>`, `stack: &'a item::item_stack::ItemStack`, `shown: bool`, `advanced: bool`, `creative: bool`, `lines: &'a mut Vec<(text::Text, u32)>` |
 | `add_client_reload_listeners` | client | listen | `listeners: &'a mut dyn ClientReloadListeners` |
 | `add_server_reload_listeners` | server | listen | `listeners: &'a mut dyn ServerReloadListeners` |
+| `alter_ground` | server | collect | `logs: &'a[[i32; 3]]`, `leaves: &'a[[i32; 3]]`, `roots: &'a[[i32; 3]]`, `positions: &'a[[i32; 3]]`, output `provider: &'a mut GroundProvider` |
 | `anvil_craft_post` | server | listen | `player: u128`, `name: &'a str`, `pos: [i32; 3]`, `craft: &'a item::menu::AnvilCraft` |
 | `anvil_craft_pre` | server | cancel | `player: u128`, `name: &'a str`, `pos: [i32; 3]`, `craft: &'a item::menu::AnvilCraft` |
 | `apply_effect_tick` | server | listen | `effect: EffectKey`, `dimension: &'a str`, `entity: Option<i32>`, `amplifier: i32`, `holder: LivingRef`, `health: f32`, `max_health: f32`, `food: Option<PlayerFood>`, `keep: bool` |
@@ -49,10 +57,13 @@ game, and the method that forwards each one has not been run.
 | `break_block` | server | cancel | `pos: [i32; 3]`, `state: BlockState`, `exp_to_drop: &'a mut Option<u32>` |
 | `brewing_complete` | server | listen | `pos: [i32; 3]` |
 | `broadcast_message` | server | cancel | `line: &'a mut text::Text` |
+| `build_creative_mode_tab_contents` | client | collect | `tab: &'a str`, `has_permissions: bool`, output `items: &'a mut Vec<item::item_stack::ItemStack>` |
 | `camera_distance` | client | listen | `partial: f32`, `mirrored: bool`, `entity: &'a CameraEntity`, `distance: f32` |
 | `camera_pose` | client | listen | `partial: f32`, `position: &'a mut[f64; 3]`, `yaw: f32`, `pitch: f32` |
 | `camera_shake` | client | listen | `partial: f32`, `shake: &'a mut Shake` |
 | `camera_type_cycle` | client | listen | `previous: CameraType`, `next: &'a mut CameraType` |
+| `can_continue_sleeping` | server | replace | `entity: u128`, `name: &'a str`, `kind: &'a str`, `pos: [i32; 3]`, `problem: Option<SleepProblem>`, answer `Option<bool>` |
+| `can_eat` | both | replace | `stack: Option<&'a item::item_stack::ItemStack>`, `vanilla_can_eat: bool`, answer `Option<bool>` |
 | `can_player_sleep` | server | listen | `player: u128`, `name: &'a str`, `pos: [i32; 3]`, `problem: &'a mut Option<String>` |
 | `chunk_sent` | server | listen | `player: PlayerRef`, `chunk: ChunkRef` |
 | `chunk_ticket_level_updated` | server | listen | `chunk: ChunkRef`, `old: ChunkTicketLevel`, `new: ChunkTicketLevel` |
@@ -77,6 +88,7 @@ game, and the method that forwards each one has not been run.
 | `config_unloading` | server | listen | `config: &'a ConfigFile` |
 | `console_line` | server | listen | `level: &'a str`, `thread: &'a str`, `message: &'a str` |
 | `consume_effect` | server | listen | `kind: &'a str`, `data: &'a Tag` |
+| `container_loot_filled` | server | collect | `context: &'a ContainerLootFilled<'a>`, output `drops: &'a mut Vec<item::item_stack::ItemStack>` |
 | `create_fluid_source` | server | listen | `dimension: LevelDimension`, `pos: BlockPos`, `state: BlockState`, `can_convert: bool` |
 | `critical_hit` | server | listen | `target_kind: &'a str`, `vanilla_critical: bool`, `critical: bool`, `damage_multiplier: f32` |
 | `crop_grow_post` | server | listen | `dimension: LevelDimension`, `pos: BlockPos`, `original_state: BlockState`, `state: BlockState` |
@@ -84,10 +96,15 @@ game, and the method that forwards each one has not been run.
 | `custom_click_action` | server | cancel | `player: u128`, `player_entity_id: i32`, `name: &'a str`, `id: &'a str`, `payload: Option<&'a Tag>` |
 | `custom_spawner_tick` | server | listen | `dimension: &'a str`, `key: SpawnerKey`, `spawn_enemies: bool` |
 | `customize_boss_event_progress` | client | cancel | `bar: &'a ClientBossBar`, `x: i32`, `y: i32`, `increment: i32` |
+| `data_map_types` | server | collect | output `types: &'a mut Vec<DataMapType>` |
+| `data_pack_files` | server | collect | output `files: &'a mut Vec<(String, Vec<u8>)>` |
+| `datapack_sync` | server | collect | `player: PlayerRef`, output `recipe_types: &'a mut Vec<String>` |
+| `debug_entry_lines` | client | collect | `id: &'a str`, output `lines: &'a mut Vec<String>` |
 | `debug_renderer_draw` | client | listen | `id: &'a str`, `view: &'a WorldRenderView`, `draw: &'a mut dyn WorldDrawContext` |
 | `dimension_transition_screen_draw` | client | listen | `screen: &'a str`, `reason: DimensionTransitionReason`, `progress: Option<f32>`, `draw: &'a mut dyn DrawContext` |
 | `dragon_egg_form` | server | cancel | `dimension: LevelDimension`, `pos: BlockPos` |
 | `effect_particle_modification` | server | listen | `entity: LivingRef`, `effect: &'a ActiveEffect`, `original_particle: &'a ParticleOptions`, `particle: &'a mut Option<ParticleOptions>`, `visible: bool` |
+| `emissive` | client | collect | output `layers: &'a mut Vec<(&'static str, &'static str)>` |
 | `enchant_effect` | server | listen | `enchantment: &'a str`, `kind: &'a str`, `data: &'a Tag`, `level: u32`, `victim: u32` |
 | `enchant_item` | server | listen | `player: u128`, `name: &'a str`, `pos: [i32; 3]`, `item: &'a item::item_stack::ItemStack`, `levels: i32` |
 | `enchanted_block_loot` | server | listen | `dimension: LevelDimension`, `pos: BlockPos`, `state: BlockState`, `tool: Option<&'a item::item_stack::ItemStack>`, `enchantment: &'a Identifier`, `level: u32`, `entity: Option<EntityRef>` |
@@ -103,8 +120,10 @@ game, and the method that forwards each one has not been run.
 | `entity_move` | server | cancel | `entity: u32`, `kind: &'a str`, `cause: MoveCause`, `delta: &'a mut[f64; 3]` |
 | `entity_place` | server | cancel | `placer: Option<EntityRef>`, `pos: BlockPos`, `state: BlockState`, `placed_against: BlockState`, `placement: Placement` |
 | `entity_shoot_bow` | server | listen | `player: u128`, `name: &'a str`, `projectile: u32`, `force: f32` |
+| `entity_tick_listened` | server | collect | output `listened: bool` |
 | `entity_tick_post` | server | listen | `dimension: &'a str`, `entity: u32`, `kind: &'a str` |
 | `entity_tick_pre` | server | cancel | `dimension: &'a str`, `entity: u32`, `kind: &'a str` |
+| `explosion_detonate` | server | collect | `dimension: &'a str`, `center: [f64; 3]`, `entities: &'a mut Vec<EntityRef>`, output `blocks: &'a mut Vec<[i32; 3]>` |
 | `explosion_start` | server | cancel | `explosion: &'a ExplosionStart<'a>` |
 | `extract_block_screen_effect` | client | cancel | `effect: BlockScreenEffect`, `state: BlockState`, `pos: BlockPos`, `partial_tick: f32`, `custom_draw: bool` |
 | `farmland_trample` | server | cancel | `entity: u32`, `pos: [i32; 3]`, `state: u32`, `distance: f64` |
@@ -117,6 +136,7 @@ game, and the method that forwards each one has not been run.
 | `game_rule_changed` | server | listen | `rule: &'a str`, `value: GameRuleValue`, `actor: Option<&'a GameRuleActor<'a>>` |
 | `gather_effect_screen_tooltips` | client | listen | `screen: &'a ScreenView<'a>`, `effect: &'a ActiveEffect`, `tooltip: &'a mut Vec<(text::Text, u32)>` |
 | `gather_skipped_attribute_tooltips` | client | listen | `player: Option<u128>`, `player_entity_id: Option<i32>`, `stack: &'a item::item_stack::ItemStack`, `advanced: bool`, `creative: bool`, `skip_all: bool`, `skipped_ids: &'a mut Vec<String>`, `skipped_groups: &'a mut Vec<String>` |
+| `get_arm_pose` | client | replace | `entity_id: u32`, `hand: Hand`, `stack: &'a item::item_stack::ItemStack`, `humanoid: &'a HumanoidRenderState<'a>`, answer `Option<ArmPose>` |
 | `get_equipment_drop_chance` | server | listen | `entity: u32`, `kind: &'a str`, `slot: EquipmentSlot`, `source: &'a HurtSource<'a>`, `recently_hit: bool`, `stack: &'a item::item_stack::ItemStack`, `original_chance: f32`, `preserved: bool`, `chance: f32` |
 | `grindstone_place` | server | cancel | `player: u128`, `player_entity_id: i32`, `pos: [i32; 3]`, `place: &'a mut item::menu::GrindstonePlace` |
 | `grindstone_take` | server | cancel | `player: u128`, `player_entity_id: i32`, `pos: [i32; 3]`, `take: &'a mut item::menu::GrindstoneTake` |
@@ -124,6 +144,9 @@ game, and the method that forwards each one has not been run.
 | `gui_layer_post` | client | listen | `layer: &'a str`, `draw: &'a mut dyn DrawContext` |
 | `gui_layer_pre` | client | cancel | `layer: &'a str`, `draw: &'a mut dyn DrawContext` |
 | `gui_render_post` | client | listen | `batch: &'a mut dyn DrawContext`, `gui_hidden: bool`, `focused: bool` |
+| `health_hud` | client | replace | `inputs: &'a HealthInputs`, `wi: i32`, `hi: i32`, answer `Option<Vec<GuiDraw>>` |
+| `hears_projectile_impacts` | server | collect | output `hears: bool` |
+| `ingredient` | both | collect | `kind: &'a str`, `data: &'a Compound`, output `items: &'a mut Vec<String>` |
 | `ingredient_test` | both | listen | `kind: &'a str`, `data: &'a Compound`, `stack: &'a item::item_stack::ItemStack`, `accept: bool` |
 | `input_key` | client | listen | `key: &'a str`, `layout_key: Option<&'a str>`, `raw_code: u32`, `action: KeyAction`, `modifiers: u32` |
 | `interaction_key_mapping_triggered` | client | cancel | `key: InteractionKey`, `hand: Hand`, `attempt: InteractionAttempt`, `swing_hand: bool` |
@@ -149,11 +172,13 @@ game, and the method that forwards each one has not been run.
 | `living_damage_post` | server | listen | `entity: i32`, `kind: &'a str`, `source: &'a HurtSource<'a>`, `container: &'a DamageContainer` |
 | `living_damage_pre` | server | listen | `entity: i32`, `kind: &'a str`, `source: &'a HurtSource<'a>`, `container: &'a mut DamageContainer` |
 | `living_death` | server | cancel | `entity: u32`, `kind: &'a str`, `source: &'a HurtSource<'a>`, `weapon: Option<&'a item::item_stack::ItemStack>` |
+| `living_death_message` | server | collect | `entity: u32`, `kind: &'a str`, output `message: &'a mut Option<text::Text>` |
 | `living_death_post` | server | listen | `entity: u32`, `damage_type: &'a str`, `attacker: u32` |
 | `living_destroy_block` | server | cancel | `entity: u32`, `kind: &'a str`, `pos: [i32; 3]`, `state: BlockState` |
 | `living_drops` | server | cancel | `entity: u32`, `kind: &'a str`, `player: Option<u128>`, `source: &'a HurtSource<'a>`, `recently_hit: bool`, `drops: &'a mut Vec<ItemDrop>` |
 | `living_drown` | server | cancel | `entity: u32`, `kind: &'a str`, `is_drowning: bool`, `damage_amount: f32`, `bubble_count: i32` |
 | `living_equipment_change` | server | listen | `entity: u32`, `kind: &'a str`, `slot: &'a str`, `from: Option<&'a item::item_stack::ItemStack>`, `to: Option<&'a item::item_stack::ItemStack>` |
+| `living_equipment_listened` | server | collect | output `listened: bool` |
 | `living_fall` | both | cancel | `entity: u32`, `kind: &'a str`, `distance: f64`, `multiplier: f32` |
 | `living_flying_speed` | both | listen | `entity: u32`, `kind: &'a str`, `speed: f32` |
 | `living_heal` | both | cancel | `entity: u32`, `amount: f32` |
@@ -165,10 +190,17 @@ game, and the method that forwards each one has not been run.
 | `living_speed` | both | listen | `entity: u32`, `kind: &'a str`, `speed: f32` |
 | `living_use_totem` | server | cancel | `entity: i32`, `kind: &'a str`, `source: &'a HurtSource<'a>`, `hand: Hand`, `item: &'a str` |
 | `living_visibility` | server | listen | `entity: LivingRef`, `looking: Option<EntityRef>`, `visibility: f64` |
+| `loot_drops` | server | collect | `context: &'a LootDrops<'a>`, output `drops: &'a mut Vec<item::item_stack::ItemStack>` |
+| `loot_table_load` | server | collect | `id: &'a str`, output `table: &'a mut serde_json::Value` |
+| `map_decorations` | client | collect | `map: &'a MapInfo<'a>`, output `decorations: &'a mut Vec<MapDecoration>` |
 | `menu_clicked` | server | listen | `uuid: u128`, `window: i32`, `slot: i32`, `button: i32`, `mode: i32` |
 | `menu_closed` | server | listen | `uuid: u128`, `window: i32` |
+| `menu_extra_data` | server | replace | `player: u128`, `menu: &'a str`, `block: &'a str`, `pos: [i32; 3]`, answer `Option<Vec<u8>>` |
+| `menu_links` | server | collect | `player: u128`, `menu: &'a str`, `pos: [i32; 3]`, output `links: &'a mut Vec<[i32; 3]>` |
+| `minimap` | client | replace | answer `Option<Minimap>` |
 | `mob_despawn` | server | listen | `dimension: &'a str`, `mob: MobRef`, `kind: &'a str`, `pos: [f64; 3]`, `result: &'a mut Despawn` |
 | `mob_effect_added` | server | listen | `effect: EffectKey`, `entity: Option<i32>`, `amplifier: i32` |
+| `mob_effect_applicable` | server | replace | `entity: LivingRef`, `effect: EffectKey`, answer `Option<EffectApplicable>` |
 | `mob_effect_expired` | server | cancel | `entity: LivingRef`, `effect: EffectKey`, `amplifier: i32` |
 | `mob_effect_remove` | server | cancel | `entity: LivingRef`, `effect: EffectKey`, `amplifier: i32` |
 | `mob_killed` | server | listen | `player: u128`, `entity: u32`, `kind: &'a str` |
@@ -177,8 +209,10 @@ game, and the method that forwards each one has not been run.
 | `mob_spawned` | server | listen | `dimension: &'a str`, `kind: &'a str`, `pos: [f64; 3]`, `natural: bool` |
 | `mob_split` | server | cancel | `parent: u32`, `kind: &'a str`, `size: i32`, `child_size: i32`, `count: u32` |
 | `modify_custom_spawners` | server | listen | `dimension: &'a str`, `spawners: &'a mut CustomSpawners` |
+| `modify_default_components` | both | collect | `item: &'a str`, output `components: &'a mut serde_json::Map<String, serde_json::Value>` |
 | `movement_input` | client | listen | `forward: f32`, `strafe: f32`, `jump: bool`, `sneak: bool`, `forward_key: bool`, `backward_key: bool`, `left_key: bool`, `right_key: bool`, `sprint: bool` |
 | `music` | client | listen | `music: &'a mut Option<Music>`, `volume: f32` |
+| `music_layers` | client | collect | output `layers: &'a mut Vec<MusicLayer>` |
 | `neighbor_notify` | server | cancel | `dimension: LevelDimension`, `pos: BlockPos`, `state: BlockState`, `skipped_side: Option<Direction>` |
 | `note_block_change` | server | cancel | `context: &'a NoteBlockChange`, `new_note: i32` |
 | `note_block_play` | server | cancel | `dimension: LevelDimension`, `player: Option<u128>`, `player_entity_id: Option<i32>`, `pos: BlockPos`, `instrument: &'a mut NoteInstrument`, `note: i32` |
@@ -197,6 +231,7 @@ game, and the method that forwards each one has not been run.
 | `player_change_beacon_effect` | server | listen | `player: u128`, `name: &'a str`, `pos: [i32; 3]`, `primary: Option<EffectKey>`, `secondary: Option<EffectKey>` |
 | `player_clone` | server | listen | `player: u128`, `name: &'a str`, `was_death: bool`, `original: OriginalPlayerRef` |
 | `player_command` | server | cancel | `player: u128`, `name: &'a str`, `command: &'a str`, `replies: &'a mut Vec<text::Text>` |
+| `player_commands_sent` | server | collect | `player: u128`, `name: &'a str`, output `names: &'a mut Vec<String>` |
 | `player_container_close` | server | listen | `player: u128`, `name: &'a str`, `dimension: &'a str`, `menu: &'a str`, `pos: Option<[i32; 3]>` |
 | `player_container_open` | server | listen | `player: u128`, `name: &'a str`, `dimension: &'a str`, `menu: &'a str`, `pos: Option<[i32; 3]>` |
 | `player_destroy_item` | server | listen | `player: u128`, `name: &'a str`, `item: &'a str`, `slot: &'a str` |
@@ -211,25 +246,34 @@ game, and the method that forwards each one has not been run.
 | `player_launch_projectile` | server | listen | `player: u128`, `name: &'a str`, `item: &'a str` |
 | `player_load_from_file` | server | listen | `player: u128`, `name: &'a str`, `directory: &'a Path` |
 | `player_login` | server | cancel | `player: u128`, `name: &'a str`, `reason: &'a mut Option<text::Text>` |
+| `player_name_format` | both | collect | `username: &'a text::Text`, output `displayname: &'a mut text::Text` |
 | `player_passage_cross` | server | cancel | `player: PlayerRef`, `passage: PassageId`, `from: Vec3` |
 | `player_ready_arrow` | server | listen | `player: u128`, `name: &'a str`, `arrow: &'a str` |
 | `player_recipe_book_settings_change` | server | listen | `player: u128`, `name: &'a str`, `book: RecipeBookIdentity`, `open: bool`, `filtering: bool` |
 | `player_respawn_position` | server | listen | `player: PlayerRef`, `original_level: LevelDimension`, `original_position: [f64; 3]`, `missing_respawn_block: bool`, `level: &'a mut LevelDimension`, `position: &'a mut[f64; 3]`, `yaw: f32`, `pitch: f32`, `copy_original_spawn_position: bool` |
 | `player_respawned` | server | listen | `player: u128`, `name: &'a str` |
 | `player_save_to_file` | server | listen | `player: u128`, `name: &'a str`, `directory: &'a Path` |
+| `player_spawn_phantoms` | server | replace | `player: u128`, `name: &'a str`, `pos: [i32; 3]`, `phantoms: &'a mut Option<i32>`, answer `Option<PhantomSpawnResult>` |
 | `player_stat_award` | server | cancel | `player: u128`, `name: &'a str`, `stat_type: &'a mut String`, `stat: &'a mut String`, `value: i32` |
 | `player_stays_on_ground_surface` | both | listen | `entity: u32`, `staying: bool` |
 | `player_stop_using_item` | server | listen | `player: u128`, `name: &'a str` |
 | `player_swap_hands` | server | cancel | `player: u128`, `name: &'a str`, `to_main_hand: &'a mut Option<item::item_stack::ItemStack>`, `to_off_hand: &'a mut Option<item::item_stack::ItemStack>` |
+| `player_tab_list_name_format` | server | collect | `player: u128`, `name: &'a str`, output `display_name: &'a mut Option<text::Text>` |
 | `player_totem` | server | listen | `player: u128`, `name: &'a str` |
 | `player_trade` | server | listen | `player: u128`, `name: &'a str`, `entity_id: u32` |
 | `portal_spawn` | server | cancel | `dimension: LevelDimension`, `pos: BlockPos`, `state: BlockState`, `shape: PortalShape` |
 | `potential_spawns` | server | cancel | `dimension: &'a str`, `category: &'a str`, `pos: [i32; 3]`, `entries: &'a mut Vec<SpawnEntry>` |
 | `potion_brew_post` | server | listen | `pos: [i32; 3]`, `stacks: &'a mut[Option<item::item_stack::ItemStack>; 5]` |
 | `potion_brew_pre` | server | cancel | `pos: [i32; 3]`, `stacks: &'a mut[Option<item::item_stack::ItemStack>; 5]` |
+| `prepare_item_craft` | server | replace | `player: u128`, `name: &'a str`, `pos: Option<[i32; 3]>`, answer `Option<item::item_stack::ItemStack>` |
+| `prepare_smithing` | server | replace | `player: u128`, `name: &'a str`, `pos: [i32; 3]`, answer `Option<item::item_stack::ItemStack>` |
 | `projectile_launch` | server | listen | `player: Option<u128>`, `name: &'a str`, `entity: u32`, `kind: &'a str` |
 | `raid_state_change` | server | listen | `raid: RaidRef`, `pos: [i32; 3]`, `state: &'a str` |
+| `recipe_property_sets` | both | collect | output `additions: &'a mut Vec<RecipePropertyAddition>` |
+| `recipe_sources` | server | collect | `player: u128`, `menu: &'a str`, `pos: [i32; 3]`, output `sources: &'a mut Vec<[i32; 3]>` |
 | `recipes_received` | client | listen | `recipe_types: &'a[String]` |
+| `register_client_commands` | client | collect | output `commands: &'a mut Vec<Command>` |
+| `register_commands` | server | collect | output `commands: &'a mut Vec<Command>` |
 | `register_game_tests` | server | listen | `functions: &'a mut dyn GameTests` |
 | `render_arm` | client | cancel | `player: u128`, `player_entity_id: i32`, `left: bool`, `draw: &'a mut dyn BlockEntityDrawContext` |
 | `render_fog` | client | listen | `partial: f32`, `camera: [f64; 3]`, `fog_type: FogType`, `fog: &'a mut FogData` |
@@ -251,6 +295,7 @@ game, and the method that forwards each one has not been run.
 | `screen_char_typed_post` | client | cancel | `screen: &'a ScreenView<'a>`, `c: char`, `modifiers: u32` |
 | `screen_char_typed_pre` | client | cancel | `screen: &'a ScreenView<'a>`, `c: char`, `modifiers: u32`, `field: &'a mut Option<TextEdit>` |
 | `screen_closing` | client | listen | `screen: &'a ScreenView<'a>` |
+| `screen_exclusion_areas` | client | collect | `screen: &'a ScreenView<'a>`, output `areas: &'a mut Vec<[f32; 4]>` |
 | `screen_init_post` | client | listen | `screen: &'a ScreenView<'a>` |
 | `screen_key_pressed_post` | client | cancel | `screen: &'a ScreenView<'a>`, `key: &'a str`, `repeat: bool`, `modifiers: u32` |
 | `screen_key_pressed_pre` | client | cancel | `screen: &'a ScreenView<'a>`, `key: &'a str`, `repeat: bool`, `modifiers: u32` |
@@ -264,6 +309,7 @@ game, and the method that forwards each one has not been run.
 | `screen_mouse_dragged_pre` | client | cancel | `screen: &'a ScreenView<'a>`, `button: i32`, `delta: [f32; 2]`, `modifiers: u32` |
 | `screen_mouse_scrolled_post` | client | listen | `screen: &'a ScreenView<'a>`, `scroll: [f64; 2]`, `modifiers: u32` |
 | `screen_mouse_scrolled_pre` | client | cancel | `screen: &'a ScreenView<'a>`, `scroll: [f64; 2]`, `modifiers: u32` |
+| `screen_opening` | client | replace | `current: &'a ScreenView<'a>`, `new: &'a ScreenView<'a>`, answer `Option<ScreenOpening>` |
 | `screen_preedit_post` | client | listen | `screen: &'a ScreenView<'a>`, `full_text: &'a str`, `caret_position: usize`, `blocks: &'a[String]`, `focused_block: usize` |
 | `screen_preedit_pre` | client | cancel | `screen: &'a ScreenView<'a>`, `full_text: &'a str`, `caret_position: usize`, `blocks: &'a[String]`, `focused_block: usize` |
 | `screen_render_background` | client | listen | `draw: &'a mut dyn DrawContext`, `screen: &'a ScreenView<'a>` |
@@ -283,16 +329,20 @@ game, and the method that forwards each one has not been run.
 | `sound_engine_load` | client | listen |  |
 | `spawn_change` | server | listen | `pos: [i32; 3]`, `angle: [f32; 2]` |
 | `submit_custom_geometry` | client | listen | `view: &'a WorldRenderView`, `draw: &'a mut dyn WorldDrawContext` |
+| `tab_complete` | server | collect | `player: u128`, `name: &'a str`, `command: &'a str`, `range: [usize; 2]`, output `suggestions: &'a mut Vec<Suggestion>` |
 | `texture_atlas_stitched` | client | listen | `atlas: TextureAtlas` |
 | `thunder_change` | server | cancel | `dimension: &'a str`, `thundering: bool` |
 | `toast_add` | client | cancel | `kind: ToastKind`, `title: &'a mut text::Text`, `description: &'a mut Option<text::Text>` |
+| `trade_with_villager` | server | collect | `merchant: u32`, `kind: &'a str`, output `offer: &'a mut MerchantOffer` |
 | `validate_tickets` | server | listen | `dimension: &'a str`, `controller: TicketController`, `validation: &'a mut dyn TicketValidation` |
 | `vanilla_game_event` | server | cancel | `dimension: &'a str`, `event: &'a str`, `pos: [f64; 3]`, `cause: Option<u32>`, `affected_state: Option<BlockState>` |
 | `viewed_level_sound` | client | listen | `level: LevelRef`, `sound: &'a Identifier`, `source: SoundSource`, `position: [f64; 3]`, `volume: f32`, `pitch: f32`, `seed: i64`, `play_at: &'a mut Option<[f64; 3]>` |
 | `visuals` | client | listen | `rims: &'a mut Vec<BlockRim>`, `lights: &'a mut Vec<ColoredLight>` |
 | `weather_change` | server | cancel | `dimension: &'a str`, `raining: bool`, `thundering: bool` |
+| `wind_burst` | server | collect | `dimension: &'a str`, `center: [f64; 3]`, output `blocks: &'a mut Vec<[i32; 3]>` |
 | `world_border_bounds_change_finish` | server | listen |  |
 | `world_border_bounds_changed` | server | listen |  |
 | `world_border_center_changed` | server | listen |  |
 | `world_lifecycle` | server | listen | `context: &'a LifecycleContext`, `phase: WorldPhase`, `error_text: &'a str` |
 | `xp_orb_targeting` | server | listen | `orb: EntityRef`, `scan_distance: f64`, `following: &'a mut Option<PlayerRef>` |
+| `zoom` | client | replace | answer `Option<Zoom>` |
