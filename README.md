@@ -20,6 +20,11 @@ Early code. What exists and is tested:
   game yet (connecting them needs a built game SDK): `sapi-registry` (frozen registries keyed by `Identifier`), `sapi-commands`
   (command trees with typed arguments and permission levels), `sapi-network` (packet codec and channel router in Minecraft's wire
   format) and `sapi-config` (typed settings with defaults, limits and a forgiving text loader).
+- **270 native hooks** for Starling (`spec/starling-native-hooks.json`): hooks that pass the game's own types (block states, item
+  stacks, screens). A mod lists one in `mod_entry!` and registers a closure with `sapi_starling::native::install`; the listener sees
+  Starling's own types, and an unlisted hook is a compile error. A mod that lists all 270 compiles as a real `Hooks` impl against the
+  Starling v0.9.0 SDK. **No hook has been fired by a running game.** Starling only; Sunrise has no native hooks yet. See
+  [docs/native-hooks.md](docs/native-hooks.md).
 - `sapi-surface`: reads the games' API exports and computes the coverage numbers and the spec.
 - Injection points: Starling can also listen at engine functions the game does not name as hooks (5,556 in v0.9.0).
   `sapi-surface` reads a build's `points.json`, groups the points by domain, checks a mod's requests by Starling's own
@@ -27,8 +32,9 @@ Early code. What exists and is tested:
   (compiled against Starling's real point types, **not yet run inside a game**; `replace` is not offered). `mixin-report` does the same for the functions a native mod can change from inside (13,073 in v0.9.0). See
   [docs/injection.md](docs/injection.md), [docs/inject-points.md](docs/inject-points.md) and [docs/mixin-targets.md](docs/mixin-targets.md).
 
-Not there yet: hooks that pass other game types (block states, items, chunks), hooks that collect or replace values, world and
-host access, rendering, and connecting the registry, command, network and config crates to a game. They are tracked in the coverage docs, not claimed.
+Not there yet: hooks that collect or replace values (163 in Starling), 110 hooks with other host or method shapes, `replace` at injection
+points, world and host access, a render API, UI, Sunrise parity for injection and native hooks, and connecting the registry, command,
+network and config crates to a game. SAPI has not been run in a game and is not ready to test. They are tracked in the coverage docs, not claimed.
 
 ## Using it
 
@@ -59,7 +65,8 @@ cd adapters/sunrise  && cargo test          # against the pinned Sunrise revisio
 
 The adapters are outside the main workspace so a normal `cargo test` does not fetch the game SDKs.
 
-The generated code is not committed. `build.rs` in each crate writes it from `spec/portable-hooks.json`. To regenerate the
+The generated code is not committed. `build.rs` in each crate writes it from `spec/portable-hooks.json` (and, for Starling,
+`spec/starling-native-hooks.json`). To regenerate the
 spec and `docs/portable-hooks.md` from two API exports:
 
 ```text
@@ -72,6 +79,7 @@ cargo run -p sapi-surface -- gen-spec STARLING.json SUNRISE.json . "Starling v0.
 | [docs/inject-points.md](docs/inject-points.md) | The 5,556 injection points of v0.9.0 by domain |
 | [docs/mixin-targets.md](docs/mixin-targets.md) | The 13,073 functions of v0.9.0 that can take a mixin, and where the limit is |
 | [docs/portable-hooks.md](docs/portable-hooks.md) | The generated hooks and why others are not offered yet |
+| [docs/native-hooks.md](docs/native-hooks.md) | The 270 hooks offered with Starling's own types |
 | [docs/coverage-starling-0.9.0.md](docs/coverage-starling-0.9.0.md) | Coverage of Starling v0.9.0 by domain |
 | [docs/starling-vs-sunrise.md](docs/starling-vs-sunrise.md) | How the two games' APIs compare |
 | [docs/phase1-feasibility.md](docs/phase1-feasibility.md) | What Starling v0.9.0 already exposes, by category |

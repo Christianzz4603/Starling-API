@@ -4,6 +4,9 @@
 //! hooks it listens to. The macro writes the one `impl Hooks` that Starling's `#[mod_api::horizon_mod]`
 //! expects, with a method for exactly the hooks listed, and forwards each of them to SAPI's events.
 //!
+//! Hooks that pass the game's own types (block states, item stacks, screens) are offered natively,
+//! with those types; see [`native`] and `docs/native-hooks.md`.
+//!
 //! The list matters: Starling decides what a mod hears when the mod is built, so only the listed hooks
 //! cost anything while the game runs. Registering a listener for a hook that is not listed is
 //! refused when the mod loads, with a message naming the hook.
@@ -25,6 +28,7 @@
 //! ```
 
 pub mod inject;
+pub mod native;
 
 include!(concat!(env!("OUT_DIR"), "/hook_macros.rs"));
 
@@ -52,6 +56,6 @@ macro_rules! mod_entry {
         $crate::mod_entry!($init, hooks: []);
     };
     ($init:path, hooks: [$($hook:ident),* $(,)?]) => {
-        $crate::__sapi_mod! { @acc $init; [] [] $($hook)* }
+        $crate::__sapi_mod! { @acc $init; [] [] [] $($hook)* }
     };
 }
